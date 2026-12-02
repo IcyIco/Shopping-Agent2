@@ -1,0 +1,15 @@
+# Python 虚拟环境和缓存
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 本地敏感配置与凭据
+.env
+.env.*
+!/.env.example
+secrets/
+*.key
+*.pem
+*.p12
+*.pfx
