@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     redis_host: str = "127.0.0.1"
     redis_port: Port = 6379
     redis_password: SecretStr | None = None
+    seed_demo_a_password: SecretStr | None = None
+    seed_demo_b_password: SecretStr | None = None
     dependency_timeout: float = Field(default=2.0, gt=0, le=30)
 
     @field_validator("postgres_password", "postgres_app_password", "redis_password")

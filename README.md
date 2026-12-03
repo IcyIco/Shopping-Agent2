@@ -69,4 +69,25 @@ Set-Location backend
 
 在新建且可丢弃的测试库中，可用 `alembic -x env=test downgrade base` 回退七表，随后重新执行升级和授权。回退会删除测试库中的业务数据。停止本组服务时，从项目根目录运行 `docker compose -p shopping-agent-test --env-file .env.test stop`，测试卷保留。
 
+## 商城样本、种子导入与公开接口
+
+二期独立保存一期的三份原始 JSON，包含 24 件商品、5 张券和 5 笔订单。种子导入器把原始商品与补充详情按公开编号关联。完整目录再加入六类各 16 件商品，共 120 件。新增规格、评价和库存等均为教学模拟数据。图文卖点使用项目内六张分类示意图，在详情响应中提供图片地址和替代文字。
+
+首次导入时，在 Git 忽略的项目根 `.env` 中填写两个独立的本地密码 `SEED_DEMO_A_PASSWORD` 和 `SEED_DEMO_B_PASSWORD`。测试 CLI 对应 `.env.test`。模拟用户为 `demo_a`、`demo_b`，数据库仅保存 Argon2id 哈希。运行以下命令前按上文完成迁移和业务账号授权，在 `backend` 目录选用所需数据集。
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.seed_catalog --env development --dataset original
+.\.venv\Scripts\python.exe -m scripts.seed_catalog --env development --dataset full
+```
+
+空库可直接执行 `full`，已载入 `original` 时执行 `full` 只补 96 件。再次导入会核对已存在的记录，遇到编号或内容冲突整批回滚。已有账号保留原密码。两个模拟用户按显式映射分别拥有 3 笔和 2 笔订单。每单数量 1，成交单价与名称取一期目录快照；物流状态、事件顺序和原始时间文本来自一期。完整库上执行 `original` 会保留扩充记录。固定样本验收在隔离测试事务内进行。
+
+| 接口 | 输入与结果 |
+| --- | --- |
+| `GET /products` | 支持 `category`、`keyword`、多值 `tags`、含端点的 `min_price` / `max_price`、多值 `spec=规格名=值` 及四种排序。返回 `items`、`total`、`page`、`page_size`、`status`。页码从 1 开始，默认每页 6 件，最多 100 件。状态 `no_match` 表示没有匹配商品，`budget_mismatch` 表示匹配商品均超出给定价格范围。请求超出末页时返回空列表和真实总数。 |
+| `GET /products/{product_id}` | 按一期公开编号查询，含价格、库存、规格、长描述、教学评价和图文卖点。合法但不存在的编号返回 404，缺货商品仍可查看。 |
+| `GET /coupons` | 支持 `category`、`amount` 和 `eligible_only`。筛选类目时包含全品类券，按门槛和公开编号排序。提供消费金额后返回资格与差额；未提供时这两个字段为 null。 |
+
+金额对外序列化为两位小数字符串。输入校验拒绝非法参数、非有限金额以及含有非零分以下金额的输入。SQL 负责确定性的类目、规格、价格判断和排序；文本匹配使用完整目录里的类目和标签词表，按最长标签优先处理中文复合词，保留完整名称、编号及拉丁型号边界语义。所有文本条件与预算条件生效后才计算总数并分页。业务调用方可直接使用 `app.services.catalog` 的三个异步查询函数及 `app.schemas.catalog` 的参数模型。
+
 [七表数据字典与事务约定](docs/architecture.md) · [开发约束](AGENTS.md)
