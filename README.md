@@ -169,4 +169,30 @@ Redis 保存查询向量 24 小时、检索结果和热点商品详情各 5 分�
 
 固定验收查询在 `backend/tests/retrieval_cases.json`。有依据的问题按 Top-3 是否包含可引用的预期来源验收，无依据样例检查空结果。样例中的 `evaluation_note` 保留曾出现的错排和干扰来源，供后续 Agent 评估证据选择。从 `backend` 运行 `python -m pytest --integration tests/test_retrieval.py` 可在独立 PostgreSQL、Redis、Qdrant 与真实模型上复验结果、引用、缓存和失败发布。完整回归继续沿用上文的两条 pytest 命令。
 
+## P3 导购 Agent 与 SSE
+
+P3 交付时完成模拟模型、真实 TCP 和浏览器验证。真实 DeepSeek 验收因当时未配置密钥而暂缓，外部调用次数为 0。
+
+开发环境通过私有 `.env` 的 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL`（默认 `deepseek-flash`）接入 DeepSeek。应用启动及既有商城查询可独立于模型运行。此模式会将本轮问题、必要的最近对话及获准查询的业务证据发送给该模型。服务日志记录调用阶段、状态、用量和耗时，LangSmith 在线追踪在图执行期间关闭。
+
+先登录并创建会话，再携带 Bearer JWT 调用 `POST /chat/stream`，JSON 请求体含 `session_id` 和 `message`。响应为 `text/event-stream`。客户端可用支持 POST 与 Authorization 的流式 HTTP 客户端读取。每帧数据使用一行 JSON。
+
+| 事件 | 客户端行为 |
+| --- | --- |
+| `start`、`route`、`plan`、`expert` | 记录本轮 run_id，展示意图、任务及专家交接。 |
+| `tool_call`、`tool_result` | 用 call_id 配对，展示工具名、状态、来源编号和耗时。 |
+| `token`、`replace` | 增量追加文本；收到 replace 时替换本轮暂显文本。 |
+| `done` | 消息已提交，以返回的展示顺序渲染 cards、citations、source_ids；usage 含已报告的 Token、请求尝试数和有用量回执的次数。 |
+| `ping`、`cancelled`、`error` | ping 保活。取消或提交冲突时按 discard_partial 丢弃本地草稿，重新读取会话历史。 |
+
+`POST /chat/{run_id}/cancel` 中断本人的执行，成功返回 204。关闭流同样会停止生成；一旦进入最终数据库提交阶段，服务先完成该短事务。本人会话内并发开始第二轮返回 409，缺失会话与他人会话统一返回 404。当前部署为单进程，活动执行和显式取消路由在进程内管理；多进程并发提交由数据库序号校验拒绝过期结果。
+
+LangGraph 的 Router 一次模型请求完成意图判断与任务拆解；Planner 调度依赖已满足的任务。导购、比价和售后咨询专家各有只读工具清单。独立专家和独立工具调用可并行，后序任务能读取前序证据。订单归属从已认证的请求注入到 SQL 服务。P2 知识引用沿用来源版本和片段区间，商品卡片使用 PostgreSQL 核实的事实。回答中的编号按出现顺序绑定到本轮已读取的证据。工具缺少依据时可以澄清或说明未知。系统不提供真实交易和售后办理能力。
+
+每轮最多 3 个任务，每位专家最多 2 轮工具决策，每轮最多 3 个调用。单次模型请求上限 25 秒，读工具每次 12 秒，图执行上限 95 秒。临时错误最多重试一次，连续失败触发 30 秒熔断；已输出文本的失败流进入降级。整轮落库含用户消息、配对的工具调用与结果、最终回答和执行记录。取消的半轮不会混入下轮上下文。模型可见最近的对话和上一轮卡片顺序，后续涉及动态事实时重新查工具。
+
+最小 Vue 联调页位于 `frontend`。启动开发后端后，在该目录执行 `npm ci` 和 `npm run dev`，打开终端显示的回环地址。填入本地登录令牌，首次请求可留空会话 ID。页面保留当前会话 ID，能展示增量回答、引用和工具事件，并可中断执行。令牌仅存在于当前页面内存中。
+
+从 `backend` 使用项目解释器运行 `python -m scripts.smoke_agent` 可执行一次真实验收。需要已启用的开发库、模拟账号、P2 索引和 DeepSeek 配置。脚本使用独立临时会话，最多发送 6 次真实模型请求并清理本次会话。日常 pytest 回归使用模拟对话模型。
+
 [七表数据字典与事务约定](docs/architecture.md) · [开发约束](AGENTS.md)

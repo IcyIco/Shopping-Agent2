@@ -6,6 +6,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.agent.chat import ChatService
+from app.agent.model import DeepSeek
+from app.agent.tools import StoreTools
+from app.api.chat import router as chat_router
 from app.api.auth import router as auth_router
 from app.api.retrieval import router as retrieval_router
 from app.retrieval.index import VectorIndex
@@ -34,6 +38,9 @@ def create_app(config: Settings) -> FastAPI:
                 base_url=f"http://127.0.0.1:{config.qdrant_port}", timeout=15, trust_env=False))
             index = VectorIndex(client, f"shopping_{config.app_env}")
             app.state.retrieval = RetrievalService(sessions, cache, index, LocalModels(config.retrieval_model_dir))
+            model_client = await stack.enter_async_context(httpx.AsyncClient(timeout=25))
+            tools = StoreTools(sessions, cache, app.state.retrieval)
+            app.state.chat = ChatService(sessions, DeepSeek(model_client, config), tools)
             app.state.sessions = sessions
             app.state.cache = cache
             app.state.dependency_timeout = config.dependency_timeout
@@ -56,5 +63,6 @@ def create_app(config: Settings) -> FastAPI:
     application.include_router(health_router)
     application.include_router(catalog_router)
     application.include_router(retrieval_router)
+    application.include_router(chat_router)
     application.mount("/media/catalog", StaticFiles(directory=PROJECT_ROOT / "data" / "media" / "catalog", check_dir=False), name="catalog-media")
     return application

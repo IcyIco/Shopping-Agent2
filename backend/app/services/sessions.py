@@ -95,8 +95,33 @@ async def _check_tool_links(db: AsyncSession, session_id: UUID, entries: Sequenc
             resolved.add(code)
 
 
+class SessionChanged(Exception):
+    """Another turn committed after this request took its history snapshot."""
+
+
+async def recent_context(sessions, user_id: UUID, session_id: UUID):
+    async with sessions() as db:
+        stmt = (select(ChatSession.id, Message).outerjoin(Message, Message.session_id == ChatSession.id)
+                .where(_owned(user_id, session_id)).order_by(Message.position.desc()).limit(48))
+        rows = (await db.execute(stmt)).all()
+        if not rows:
+            raise LookupError("会话不存在")
+        messages = [msg for _, msg in reversed(rows) if msg is not None]
+        last = messages[-1].position if messages else 0
+        # Preserve displayed card order for ordinal follow-ups. Fresh tools verify business facts.
+        context = []
+        for msg in messages:
+            if msg.role == "user":
+                context.append({"role": "user", "content": (msg.content or "")[:1200]})
+            elif msg.role == "assistant" and msg.content and not msg.payload.get("tool_calls"):
+                ids = [r.get("id", "") for r in msg.payload.get("cards", []) if isinstance(r, dict)]
+                suffix = "（展示顺序 " + ", ".join(ids[:8]) + "）" if ids else ""
+                context.append({"role": "assistant", "content": msg.content[:1200] + suffix})
+        return last, context[-10:]
+
+
 async def append_messages(sessions: async_sessionmaker[AsyncSession], user_id: UUID, session_id: UUID,
-                          entries: Sequence[MessageInput]) -> list[MessageView]:
+                          entries: Sequence[MessageInput], *, expected_position: int | None = None) -> list[MessageView]:
     """Persist a prepared batch; return only after commit, releasing the owner row lock."""
     if not entries:
         raise ValueError("message batch must not be empty")
@@ -106,6 +131,8 @@ async def append_messages(sessions: async_sessionmaker[AsyncSession], user_id: U
             raise LookupError("会话不存在")
         await _check_tool_links(db, session_id, entries)
         last = await db.scalar(select(func.max(Message.position)).where(Message.session_id == session_id))
+        if expected_position is not None and expected_position != (last or 0):
+            raise SessionChanged
         rows = [Message(session_id=session_id, position=i, role=entry.role, content=entry.content,
                         payload=entry.payload) for i, entry in enumerate(entries, start=(last or 0) + 1)]
         db.add_all(rows)

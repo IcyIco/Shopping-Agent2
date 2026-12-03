@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     seed_demo_b_password: SecretStr | None = None
     jwt_secret_key: SecretStr | None = None
     jwt_access_minutes: int = Field(default=30, ge=1, le=10080)
+    deepseek_api_key: SecretStr | None = None
+    deepseek_model: str = Field(default="deepseek-flash", min_length=1, max_length=80)
     qdrant_port: Port = 6333
     retrieval_model_dir: Path | None = None
     dependency_timeout: float = Field(default=2.0, gt=0, le=30)
