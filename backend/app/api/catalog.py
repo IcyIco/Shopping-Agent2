@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.catalog import CouponLookup, CouponResult, ProductCode, ProductDetail, Search, SearchResult
@@ -17,8 +17,8 @@ async def products(query: Annotated[Search, Query()], db: Database) -> SearchRes
 
 
 @router.get("/products/{product_id}", summary="读取商品详情", responses={404: {"description": "商品不存在"}})
-async def detail(product_id: ProductCode, db: Database) -> ProductDetail:
-    product = await catalog.get_product_detail(db, product_id)
+async def detail(product_id: ProductCode, db: Database, request: Request) -> ProductDetail:
+    product = await catalog.get_product_detail(db, product_id, getattr(request.app.state, "cache", None))
     if product is None:
         raise HTTPException(404, detail="商品编号不存在")
     return product

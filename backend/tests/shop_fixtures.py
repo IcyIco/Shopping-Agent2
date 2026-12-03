@@ -17,7 +17,7 @@ PASSWORDS = {name: SecretStr(token_urlsafe(24)) for name in ("demo_a", "demo_b")
 
 
 @asynccontextmanager
-async def catalog_database():
+async def catalog_database(app=None):
     # All fixture setup, service commits and HTTP requests share one outer rollback.
     config = load_test_settings()
     engine, _ = create_database(config)
@@ -29,7 +29,8 @@ async def catalog_database():
                     await connection.execute(delete(table))
                 sessions = async_sessionmaker(connection, expire_on_commit=False,
                                              join_transaction_mode="create_savepoint")
-                app = create_app(config)
+                if app is None:
+                    app = create_app(config)
 
                 async def request_session():
                     async with sessions() as db:

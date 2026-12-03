@@ -1,0 +1,161 @@
+[
+  {
+    "name": "商品编号",
+    "params": {
+      "query": "P101"
+    },
+    "expected": [
+      "P101"
+    ]
+  },
+  {
+    "name": "完整型号",
+    "params": {
+      "query": "北栖 Quiet 蓝牙降噪耳机",
+      "kind": "product"
+    },
+    "expected": [
+      "P102"
+    ]
+  },
+  {
+    "name": "场景与价格",
+    "params": {
+      "query": "地铁里轰隆隆，想安静听播客",
+      "category": "耳机",
+      "min_price": "150",
+      "max_price": "220"
+    },
+    "expected": [
+      "P102"
+    ]
+  },
+  {
+    "name": "安静办公",
+    "params": {
+      "query": "晚上写论文，怕敲字把室友吵醒",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K004"
+    ]
+  },
+  {
+    "name": "保温杯携带",
+    "params": {
+      "query": "水杯横着放书包里怎样才能不洒",
+      "category": "水杯",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K013"
+    ]
+  },
+  {
+    "name": "尺寸售后",
+    "params": {
+      "query": "尺寸买错了想换一个，应该怎么做",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K019"
+    ]
+  },
+  {
+    "name": "优惠口语",
+    "params": {
+      "query": "买东西时两种优惠能一起抵扣吗",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K028"
+    ]
+  },
+  {
+    "name": "笔记本供电",
+    "params": {
+      "query": "想给笔记本补电，需要看哪些接口和协议",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K017"
+    ]
+  },
+  {
+    "name": "历史价格",
+    "params": {
+      "query": "下单以后便宜了，为什么我的订单还是原价",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K032"
+    ]
+  },
+  {
+    "name": "陌生商品",
+    "params": {
+      "query": "P999999"
+    },
+    "expected": []
+  },
+  {
+    "name": "预算内无货",
+    "params": {
+      "query": "通勤",
+      "category": "背包",
+      "max_price": "0.01"
+    },
+    "expected": []
+  },
+  {
+    "name": "无制度依据",
+    "params": {
+      "query": "我的订单可以分几期免息付款"
+    },
+    "expected": []
+  },
+  {
+    "name": "无关需求",
+    "params": {
+      "query": "我想预订一张火星飞船的船票"
+    },
+    "expected": []
+  },
+  {
+    "name": "到货破损",
+    "evaluation_note": "早期抽查中，破损留证 K020 进入混合候选第 4 位，重排后却只返回防漏 K013 和清洗 K014。说明补充后 K020 进入前三，但这两个干扰来源仍可同列。后续评估应检查回答是否采用售后证据。",
+    "params": {
+      "query": "包裹刚拆开杯子就碎了，要拍什么给客服看",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K020"
+    ]
+  },
+  {
+    "name": "多口功率",
+    "params": {
+      "query": "两个设备同时充电，各口都能跑标注的最高功率吗",
+      "kind": "knowledge"
+    },
+    "expected": [
+      "K018"
+    ]
+  },
+  {
+    "name": "无延保政策",
+    "params": {
+      "query": "耳机保修多少年，能延保吗",
+      "kind": "knowledge"
+    },
+    "expected": []
+  },
+  {
+    "name": "无跨境政策",
+    "params": {
+      "query": "能寄到海外吗，国际运费怎么算",
+      "kind": "knowledge"
+    },
+    "expected": []
+  }
+]

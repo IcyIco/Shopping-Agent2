@@ -2,11 +2,12 @@
 import re
 from decimal import Decimal
 
-from sqlalchemy import and_, literal, or_, select
+from sqlalchemy import and_, literal, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.models import Coupon, Product
+from app.storage.cache import read_cached, write_cached
 from app.schemas.catalog import (
     CouponData, CouponLookup, CouponResult, ProductDetail, ProductSummary, Search, SearchResult,
 )
@@ -77,9 +78,24 @@ async def search_products(db: AsyncSession, query: Search) -> SearchResult:
     return SearchResult(status=status, total=total, page=query.page, page_size=query.page_size, items=items)
 
 
-async def get_product_detail(db: AsyncSession, public_code: str) -> ProductDetail | None:
-    product = await db.scalar(select(Product).where(Product.public_code == public_code))
-    return ProductDetail.model_validate(product) if product is not None else None
+async def get_product_detail(db: AsyncSession, public_code: str, cache=None) -> ProductDetail | None:
+    condition = Product.public_code == public_code
+    version = literal_column("xmin::text")
+    if cache is not None:
+        identity = (await db.execute(select(Product.id, version).where(condition))).one_or_none()
+        if identity is None:
+            return None
+        key = f"shopping:product:{identity[0]}:{identity[1]}"
+        cached = await read_cached(cache, key, ProductDetail.model_validate_json)
+        if cached is not None:
+            return cached
+    row = (await db.execute(select(Product, version).where(condition))).one_or_none()
+    if row is None:
+        return None
+    product, current_version = row
+    detail = ProductDetail.model_validate(product)
+    await write_cached(cache, f"shopping:product:{product.id}:{current_version}", detail.model_dump_json(), 300)
+    return detail
 
 
 async def list_coupons(db: AsyncSession, query: CouponLookup) -> list[CouponResult]:

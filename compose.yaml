@@ -1,6 +1,14 @@
 name: shopping-agent-p131
 
 services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    profiles: ["retrieval"]
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
   postgres:
     image: postgres:17-bookworm
     environment:
@@ -36,5 +44,6 @@ services:
       retries: 10
 
 volumes:
+  qdrant_data:
   postgres_data:
   redis_data:

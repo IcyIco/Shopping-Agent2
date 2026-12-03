@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     seed_demo_b_password: SecretStr | None = None
     jwt_secret_key: SecretStr | None = None
     jwt_access_minutes: int = Field(default=30, ge=1, le=10080)
+    qdrant_port: Port = 6333
+    retrieval_model_dir: Path | None = None
     dependency_timeout: float = Field(default=2.0, gt=0, le=30)
 
     @field_validator("jwt_secret_key")
@@ -82,11 +84,12 @@ def load_test_settings(path: Path = PROJECT_ROOT / ".env.test") -> Settings:
                 "redis_host", "redis_port", "redis_password", "jwt_secret_key"}
     if not all(values.get(k) for k in required):
         raise ValueError("incomplete .env.test")
+    values.setdefault("qdrant_port", "16333")
     config = Settings(_env_file=None, **values)
     if config.app_env != "testing" or config.postgres_db != "shopping_agent_test":
         raise ValueError("expected the dedicated shopping_agent_test database")
     if config.postgres_host != "127.0.0.1" or config.redis_host != "127.0.0.1":
         raise ValueError("expected local Compose test instances")
-    if config.postgres_port == 5432 or config.redis_port == 6379:
+    if config.postgres_port == 5432 or config.redis_port == 6379 or config.qdrant_port == 6333:
         raise ValueError("set dedicated test ports")
     return config

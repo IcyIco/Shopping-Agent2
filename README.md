@@ -129,4 +129,44 @@ Set-Location backend
 
 客户端可用响应头 `X-Request-ID` 定位一次请求。请求日志记录服务端生成的 UUID、匹配的路由模板、状态码及耗时（毫秒）。未匹配的路径记为 `<unmatched>`。请求头、原始 URL、查询串、正文和异常参数均不写入请求日志。已处理的业务错误使用 `{"detail":"说明"}`，校验错误返回 422 和含位置、类型、说明的 `detail` 列表。意外错误返回 500，可凭请求 ID 查询错误类型。
 
+## P2 知识库与混合检索
+
+检索使用现有 PostgreSQL 商品目录和 `data/knowledge/store.json` 中的 36 条教学商城知识。内容包括六类选购指南、模拟售后政策及优惠活动规则。政策仅适用于此教学商城。
+
+### 运行与重建
+
+先按 P1 步骤完成迁移、授权和 `full` 种子导入。安装更新后的 `backend/requirements.txt`。在项目根目录的私有 `.env` 和 `.env.test` 分别设置 `RETRIEVAL_MODEL_DIR`，可指向同一个 E 盘模型下载目录。开发环境 `QDRANT_PORT=6333`，独立测试环境 `QDRANT_PORT=16333`。既有 `.env.test` 需手动补入该端口供 Compose 使用。
+
+```powershell
+docker compose --profile retrieval up -d qdrant
+docker compose -p shopping-agent-test --env-file .env.test --profile retrieval up -d qdrant
+Set-Location backend
+.\.venv\Scripts\python.exe -m scripts.fetch_retrieval_models
+.\.venv\Scripts\python.exe -m scripts.build_retrieval --env development
+```
+
+首次下载约 321 MB，脚本固定模型提交并校验文件内容。已通过校验的文件可离线复用。开发索引只读取开发业务库。若要为独立测试服务长期保留索引，先向测试库导入完整种子，再执行 `scripts.build_retrieval --env test`；自动化测试自行准备和清理临时索引。
+
+构建会清洗 Unicode 和空白，再按 180 字符窗口、32 字符重叠切分。每个片段记录来源、内容版本及原文字符区间。BGE-small-zh-v1.5 生成 512 维归一化向量。BM25 使用中文单字、相邻双字和完整拉丁数字词，文长归一化参数为 k1=1.2、b=0.75，逆文档频率由 Qdrant 计算。
+
+更新知识文件或商品文案后重新运行构建。输入指纹、模型版本和片段数量均匹配时直接复用当前索引。内容变更时在新集合内重算 BM25 文长统计，沿用未变片段的稠密向量。点数校验通过后原子切换别名。命令输出 `embedded` 与 `reused`，表示实际编码及复用片段数。已发布的旧集合保留供在途查询完成，长期运行需定期清理已退出使用的历史集合。
+
+### 查询与引用
+
+公开接口 `GET /retrieval` 接受 `query`、`kind=all|product|knowledge`、`category`、`min_price`、`max_price` 和 `limit`（1～10）。价格区间含端点，提供价格条件只返回商品。指定类目时仅保留该类目的商品或知识。调用示例：
+
+```text
+GET /retrieval?query=P102
+GET /retrieval?query=地铁里轰隆隆，想安静听播客&category=耳机&min_price=150&max_price=220
+GET /retrieval?query=尺寸买错了想换一个，应该怎么做&kind=knowledge
+```
+
+服务端可直接 `await app.state.retrieval.search(RetrievalQuery(...))`。两路召回先应用 SQL 核实的商品资格与类目条件，Qdrant 以 RRF 融合排名，再由本地量化 BGE-reranker-base 对查询和候选片段逐对打分。输出按得分排序，同一来源只展示最佳片段。完整商品编号以数据库中的编号为准；其他查询按重排阈值筛除低相关证据。
+
+响应含 `status`、`index_version`、`cache_hit` 和 `items`。每项含 `source_id`、`title`、`excerpt`、`citation`、`start`、`end` 及相关分数；商品另带当次 PostgreSQL 查询的价格与库存。引文格式为 `类型:来源编号@内容版本#起点-终点`，采用清洗后来源正文的字符偏移，起点包含、终点不含。后续回答可直接摘引 `excerpt` 并附 `citation`。空结果返回 `no_match`；索引尚未发布、模型或 Qdrant 不可用时返回 503。
+
+Redis 保存查询向量 24 小时、检索结果和热点商品详情各 5 分钟。结果键绑定索引代次、参数及 SQL 核实的候选商品版本、价格和库存。商品详情以行 ID 和 PostgreSQL 行版本区分更新。改价或库存变更即可反映到查询，文案变化的旧片段会被排除直到重建。Redis 不可用时直接计算。
+
+固定验收查询在 `backend/tests/retrieval_cases.json`。有依据的问题按 Top-3 是否包含可引用的预期来源验收，无依据样例检查空结果。样例中的 `evaluation_note` 保留曾出现的错排和干扰来源，供后续 Agent 评估证据选择。从 `backend` 运行 `python -m pytest --integration tests/test_retrieval.py` 可在独立 PostgreSQL、Redis、Qdrant 与真实模型上复验结果、引用、缓存和失败发布。完整回归继续沿用上文的两条 pytest 命令。
+
 [七表数据字典与事务约定](docs/architecture.md) · [开发约束](AGENTS.md)

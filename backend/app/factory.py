@@ -1,11 +1,16 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.auth import router as auth_router
+from app.api.retrieval import router as retrieval_router
+from app.retrieval.index import VectorIndex
+from app.retrieval.models import LocalModels
+from app.services.retrieval import RetrievalService
 from app.api.request_log import log_request
 from app.api.sessions import router as sessions_router
 from app.api.orders import router as orders_router
@@ -25,6 +30,10 @@ def create_app(config: Settings) -> FastAPI:
             stack.push_async_callback(engine.dispose)
             cache = create_cache(config)
             stack.push_async_callback(cache.aclose)
+            client = await stack.enter_async_context(httpx.AsyncClient(
+                base_url=f"http://127.0.0.1:{config.qdrant_port}", timeout=15, trust_env=False))
+            index = VectorIndex(client, f"shopping_{config.app_env}")
+            app.state.retrieval = RetrievalService(sessions, cache, index, LocalModels(config.retrieval_model_dir))
             app.state.sessions = sessions
             app.state.cache = cache
             app.state.dependency_timeout = config.dependency_timeout
@@ -46,5 +55,6 @@ def create_app(config: Settings) -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(catalog_router)
+    application.include_router(retrieval_router)
     application.mount("/media/catalog", StaticFiles(directory=PROJECT_ROOT / "data" / "media" / "catalog", check_dir=False), name="catalog-media")
     return application
