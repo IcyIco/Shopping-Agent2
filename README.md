@@ -191,8 +191,17 @@ LangGraph 的 Router 一次模型请求完成意图判断与任务拆解；Plann
 
 每轮最多 3 个任务，每位专家最多 2 轮工具决策，每轮最多 3 个调用。单次模型请求上限 25 秒，读工具每次 12 秒，图执行上限 95 秒。临时错误最多重试一次，连续失败触发 30 秒熔断；已输出文本的失败流进入降级。整轮落库含用户消息、配对的工具调用与结果、最终回答和执行记录。取消的半轮不会混入下轮上下文。模型可见最近的对话和上一轮卡片顺序，后续涉及动态事实时重新查工具。
 
-最小 Vue 联调页位于 `frontend`。启动开发后端后，在该目录执行 `npm ci` 和 `npm run dev`，打开终端显示的回环地址。填入本地登录令牌，首次请求可留空会话 ID。页面保留当前会话 ID，能展示增量回答、引用和工具事件，并可中断执行。令牌仅存在于当前页面内存中。
+P4 商城前端位于 `frontend`。在该目录运行 `npm ci` 和 `npm run dev`，打开终端显示的本地地址。开发服务器把 `/api` 和 `/media` 转发到后端，默认端口为 8000，可用 `SHOP_API_TARGET` 指定。页面支持注册和登录，JWT 存在当前标签页的 sessionStorage 中，退出或令牌失效后清除。使用 `npm run build` 进行类型检查并生成静态文件。
 
 从 `backend` 使用项目解释器运行 `python -m scripts.smoke_agent` 可执行一次真实验收。需要已启用的开发库、模拟账号、P2 索引和 DeepSeek 配置。脚本使用独立临时会话，最多发送 6 次真实模型请求并清理本次会话。日常 pytest 回归使用模拟对话模型。
+
+## P4 商城与个人业务
+
+- 在 `backend` 依次运行 `python -m alembic upgrade head`、`python -m scripts.grant_app_access --env development` 和 `python -m scripts.build_retrieval --env development`。迁移增加 `user_preferences`、`favorites`、`after_sales`，对话反馈复用消息 JSONB。
+- 商品详情可收藏、加入对比、试算优惠。公开的 `POST /compare` 接受 2 至 4 个商品编号，按输入顺序对比。公开的 `POST /coupons/quote` 支持同一商品 1 至 99 件，最多叠加一张全品类券和一张对应类目券。两券均按优惠前小计判断门槛，最高减至零。省略券列表时自动取各组最优惠的一张，空列表按原价计算。
+- 个人中心可管理收藏、预算、品牌、类目及备注。导购在新会话读取已保存的偏好和最近 12 件收藏，本轮明确提出的条件优先。商品推荐、对比、试算、本人售后查询及草稿复用同一组服务。聊天页支持流式 Markdown、来源、卡片、执行进度、中断、历史会话和反馈。
+- 模拟售后以整笔本人订单为单位，已取消订单不能申请，已签收可申请仅退款、退货退款或换货，其余在途或待发货订单可申请仅退款。导购可备好草稿，由用户在订单详情确认。每单可有一个申请，提交后可模拟受理、完成或提前撤销，撤销后可重新申请。操作只更新本地演示状态。
+
+浏览器验收脚本位于 `backend/tests/browser_storefront.py` 和 `frontend/tests/storefront.cjs`。先构建前端并启动隔离的测试服务。从 `backend` 设置 `PYTHONPATH` 为本目录，使用项目解释器运行 `tests/browser_storefront.py`。`PLAYWRIGHT_MODULE` 可指定已安装的 Node Playwright 模块，`BROWSER_EXECUTABLE` 可指定本机 Edge 或 Chromium。脚本在回环地址提供生产构建，使用真实测试数据库与知识索引、脚本对话模型和临时用户，结束后清理本轮数据。
 
 [七表数据字典与事务约定](docs/architecture.md) · [开发约束](AGENTS.md)

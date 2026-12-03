@@ -1,4 +1,4 @@
-"""Provision a login for the seven business tables after upgrading the database."""
+"""Provision a login for the business tables after upgrading the database."""
 import argparse
 import asyncio
 

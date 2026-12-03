@@ -1,0 +1,3 @@
+Headphone photograph: C D-X, Unsplash, https://unsplash.com/photos/PDX_a_82obo (Unsplash License).
+Category illustrations: Microsoft Fluent Emoji, https://github.com/microsoft/fluentui-emoji (MIT; see LICENSE-fluent.txt).
+These illustrations identify product categories. Individual product specifications and product facts come from the application catalog.

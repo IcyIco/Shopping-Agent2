@@ -65,7 +65,7 @@ def test_migrated_schema_and_constraints(config):
             async with engine.connect() as conn:
                 tables = await conn.run_sync(lambda c: set(inspect(c).get_table_names()))
                 assert tables == {"alembic_version", "users", "products", "coupons", "orders",
-                                  "order_items", "sessions", "messages"}
+                                  "order_items", "sessions", "messages", "user_preferences", "favorites", "after_sales"}
                 assert await conn.scalar(text("SELECT current_user")) == config.postgres_app_user
                 assert not await conn.scalar(text("SELECT rolsuper FROM pg_roles WHERE rolname=current_user"))
                 assert not await conn.scalar(text("SELECT has_table_privilege('alembic_version','UPDATE')"))

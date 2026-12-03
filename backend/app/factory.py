@@ -10,6 +10,8 @@ from app.agent.chat import ChatService
 from app.agent.model import DeepSeek
 from app.agent.tools import StoreTools
 from app.api.chat import router as chat_router
+from app.api.shopping import router as shopping_router, shopping_error
+from app.services.shopping import Missing, Conflict
 from app.api.auth import router as auth_router
 from app.api.retrieval import router as retrieval_router
 from app.retrieval.index import VectorIndex
@@ -64,5 +66,8 @@ def create_app(config: Settings) -> FastAPI:
     application.include_router(catalog_router)
     application.include_router(retrieval_router)
     application.include_router(chat_router)
+    application.include_router(shopping_router)
+    application.add_exception_handler(Missing, shopping_error)
+    application.add_exception_handler(Conflict, shopping_error)
     application.mount("/media/catalog", StaticFiles(directory=PROJECT_ROOT / "data" / "media" / "catalog", check_dir=False), name="catalog-media")
     return application

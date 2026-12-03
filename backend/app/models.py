@@ -120,3 +120,28 @@ class Message(Entity, Created, Base):
     role: Mapped[str] = mapped_column(String(16))
     content: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class UserPreference(Base):
+    __tablename__ = "user_preferences"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    settings: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class Favorite(Created, Base):
+    __tablename__ = "favorites"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    product_id: Mapped[UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
+
+
+class AfterSale(Entity, Created, Base):
+    __tablename__ = "after_sales"
+    __table_args__ = (
+        CheckConstraint("stage IN ('已提交','处理中','已完成','已撤销')", name="ck_after_sales_stage"),
+        CheckConstraint("kind IN ('仅退款','退货退款','换货')", name="ck_after_sales_kind"),
+    )
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), unique=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(300))
+    stage: Mapped[str] = mapped_column(String(12))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -11,6 +11,7 @@ from langsmith import tracing_context
 from app.agent.model import ModelError
 from app.agent.workflow import Turn, collect, create_graph, factual_fallback
 from app.schemas.sessions import MessageInput
+from app.services.shopping import user_memory
 from app.services.sessions import SessionChanged, append_messages, recent_context
 
 logger = logging.getLogger("uvicorn.error")
@@ -63,7 +64,8 @@ class ChatService:
             run.task.cancel()
 
     async def _execute(self, run):
-        turn = Turn(str(run.id), run.owner, run.message, run.history, self.model, self.tools, run.emit)
+        turn = Turn(str(run.id), run.owner, run.message, run.history, self.model, self.tools, run.emit,
+                    memory_loader=lambda: user_memory(self.sessions, run.owner))
         try:
             try:
                 with tracing_context(enabled=False):
@@ -87,6 +89,9 @@ class ChatService:
                      if any(k in r.get("usage", {}) for r in calls)}
             usage.update(attempts=len(calls), measured=sum("total_tokens" in r.get("usage", {}) for r in calls))
             meta = {"run_id": str(run.id), "cards": cards, "citations": citations, "usage": usage,
+                    "actions": [s["action"] for s in used if "action" in s],
+                    "comparisons": [s["comparison"] for s in used if "comparison" in s],
+                    "quotes": [s["quote"] for s in used if "quote" in s],
                     "source_ids": state["references"], "degraded": state["degraded"]}
             payload = dict(meta, trace=turn.traces)
             if "plan" in state:

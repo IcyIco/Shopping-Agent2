@@ -1,17 +1,23 @@
 {
-  "name": "shopping-agent-stream-preview",
-  "version": "0.1.0",
+  "name": "shopping-agent",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
-    "vue": "3.5.47"
+    "vue": "3.5.47",
+    "pinia": "3.0.4",
+    "vue-router": "4.6.5",
+    "markdown-it": "14.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.1.1",
-    "vite": "8.4.1"
+    "vite": "8.4.1",
+    "typescript": "5.9.3",
+    "vue-tsc": "3.3.14",
+    "@types/markdown-it": "14.1.2"
   }
 }

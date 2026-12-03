@@ -11,7 +11,8 @@ from app.retrieval.models import RetrievalUnavailable
 from app.schemas.catalog import CouponLookup, OrderCode, ProductCode, Search
 from app.schemas.orders import OrderPagination
 from app.schemas.retrieval import RetrievalQuery
-from app.services import catalog, orders
+from app.schemas.shopping import Application, Compare, Quote
+from app.services import catalog, orders, shopping
 
 
 class ProductID(Input):
@@ -19,6 +20,10 @@ class ProductID(Input):
 
 
 class OrderID(Input):
+    order_id: OrderCode
+
+
+class SaleDraft(Application):
     order_id: OrderCode
 
 
@@ -38,13 +43,18 @@ TOOLS = {
     "search_products": (SearchArgs, "精确查询现售商品，支持含端点价格、类目、标签、规格和排序。"),
     "product_detail": (ProductID, "按 P 编号核对规格、价格、库存、卖点和模拟评价。"),
     "coupons": (CouponLookup, "查询适用优惠券，传入消费金额可计算差额。"),
+    "compare_products": (Compare, "按顺序比较2至4件商品及其规格、优势和取舍。"),
+    "quote_coupons": (Quote, "按商品和数量确定性试算叠券最优组合、折扣和应付。"),
+    "my_favorites": (Input, "读取本人收藏。"),
+    "after_sale_status": (OrderID, "读取本人订单的模拟售后进度和可申请类型。"),
+    "prepare_after_sale": (SaleDraft, "依本人申请意愿准备草稿，由用户在界面核实提交。"),
     "my_orders": (OrderArgs, "分页读取当前登录用户的订单摘要。"),
     "order_detail": (OrderID, "按 TB 订单号读取当前用户的物流和成交快照。"),
     "retrieve": (RetrieveArgs, "混合检索商品场景或知识原文。政策用 knowledge，语义推荐用 product 并传明确预算。"),
 }
-ALLOWED = {"guide": ("search_products", "product_detail", "retrieve"),
-           "pricing": ("search_products", "product_detail", "coupons", "retrieve"),
-           "support": ("my_orders", "order_detail", "retrieve")}
+ALLOWED = {"guide": ("search_products", "product_detail", "retrieve", "my_favorites", "compare_products"),
+           "pricing": ("search_products", "product_detail", "coupons", "retrieve", "compare_products", "quote_coupons"),
+           "support": ("my_orders", "order_detail", "retrieve", "after_sale_status", "prepare_after_sale")}
 
 
 def specifications(expert):
@@ -87,6 +97,10 @@ class StoreTools:
                     result = await self._read(name, args, user_id)
                 circuit.success()
                 return result
+            except shopping.Missing as exc:
+                return Outcome("not_found", {"detail": str(exc)})
+            except shopping.Conflict as exc:
+                return Outcome("invalid", {"detail": str(exc)})
             except (TimeoutError, OperationalError, PoolTimeout, RetrievalUnavailable, OSError):
                 circuit.failed()
                 if attempt == 2 or circuit.open():
@@ -107,6 +121,28 @@ class StoreTools:
                 sources[ref] = source
             return Outcome(found.status, {"items": items}, sources)
         async with self.sessions() as db:
+            if name == "my_favorites":
+                rows = [p.model_dump(mode="json") for p in await shopping.favorites(db, user_id, 12)]
+                return Outcome("ok" if rows else "no_match", {"items": rows},
+                               {p["id"]: {"id": p["id"], "card": product_card(p)} for p in rows})
+            if name == "compare_products":
+                rows = [v.model_dump(mode="json") for v in await shopping.compare(db, args)]
+                return Outcome("ok", {"items": rows}, {r["product"]["id"]: {
+                    "id": r["product"]["id"], "card": product_card(r["product"]), "comparison": r} for r in rows})
+            if name == "quote_coupons":
+                quote = (await shopping.quote(db, args)).model_dump(mode="json")
+                return Outcome("ok", quote, {args.product_id: {"id": args.product_id, "quote": quote}})
+            if name in ("after_sale_status", "prepare_after_sale"):
+                status = await shopping.sale_status(db, user_id, args.order_id)
+                data = status.model_dump(mode="json")
+                src = {"id": args.order_id, "sale": data}
+                if name == "prepare_after_sale":
+                    if args.kind not in status.available:
+                        return Outcome("invalid", {"detail": "当前订单不支持此申请", "status": data})
+                    src["action"] = {"type": "after_sale", "order_id": args.order_id,
+                                     "kind": args.kind, "reason": args.reason}
+                    data["draft"] = src["action"]
+                return Outcome("ok", data, {args.order_id: src})
             if name == "search_products":
                 result = await catalog.search_products(db, args)
                 data = result.model_dump(mode="json")
