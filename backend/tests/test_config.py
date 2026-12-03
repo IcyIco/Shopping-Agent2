@@ -5,8 +5,9 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from pydantic import ValidationError
+
+from app.core.config import Settings
 
 
 @pytest.fixture(autouse=True)
@@ -16,18 +17,8 @@ def clear_app_environment(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.delenv(name)
 
 
-@pytest.fixture
-def settings_class(monkeypatch: pytest.MonkeyPatch):
-    # The first import initializes the shared instance before isolated instances are tested.
-    with monkeypatch.context() as startup_env:
-        startup_env.setenv("APP_ENV", "testing")
-        from app.core.config import Settings
-
-    return Settings
-
-
-def test_settings_use_defaults_without_dotenv(tmp_path: Path, settings_class) -> None:
-    settings = settings_class(_env_file=tmp_path / ".env")
+def test_settings_use_defaults_without_dotenv(tmp_path: Path) -> None:
+    settings = Settings(_env_file=tmp_path / ".env")
 
     assert settings.app_name == "Shopping Agent"
     assert settings.app_env == "development"
@@ -35,7 +26,7 @@ def test_settings_use_defaults_without_dotenv(tmp_path: Path, settings_class) ->
 
 @pytest.mark.parametrize("app_env", ["development", "testing", "production"])
 def test_settings_load_valid_app_env_from_dotenv(
-    tmp_path: Path, settings_class, app_env: str
+    tmp_path: Path, app_env: str
 ) -> None:
     dotenv = tmp_path / ".env"
     dotenv.write_text(
@@ -43,7 +34,7 @@ def test_settings_load_valid_app_env_from_dotenv(
         encoding="utf-8",
     )
 
-    settings = settings_class(_env_file=dotenv)
+    settings = Settings(_env_file=dotenv)
 
     assert settings.app_name == "本地导购"
     assert settings.app_env == app_env
@@ -59,7 +50,6 @@ def test_settings_load_valid_app_env_from_dotenv(
 def test_environment_variable_overrides_matching_dotenv_value(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    settings_class,
     key: str,
     value: str,
     expected: tuple[str, str],
@@ -68,14 +58,14 @@ def test_environment_variable_overrides_matching_dotenv_value(
     dotenv.write_text('APP_NAME="File Name"\nAPP_ENV=testing\n', encoding="utf-8")
     monkeypatch.setenv(key, value)
 
-    settings = settings_class(_env_file=dotenv)
+    settings = Settings(_env_file=dotenv)
 
     assert (settings.app_name, settings.app_env) == expected
 
 
 @pytest.mark.parametrize("source", ["dotenv", "environment"])
 def test_settings_reject_invalid_app_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, settings_class, source: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     dotenv = tmp_path / ".env"
     if source == "environment":
@@ -85,7 +75,7 @@ def test_settings_reject_invalid_app_env(
         dotenv.write_text("APP_ENV=staging\n", encoding="utf-8")
 
     with pytest.raises(ValidationError) as exc:
-        settings_class(_env_file=dotenv)
+        Settings(_env_file=dotenv)
 
     error, = exc.value.errors()
     assert error["loc"] == ("app_env",)
@@ -99,6 +89,9 @@ def isolated_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     app_source = Path(__file__).resolve().parents[1] / "app"
     shutil.copytree(app_source, backend / "app", ignore=shutil.ignore_patterns("__pycache__"))
     monkeypatch.setenv("PYTHONPATH", str(backend))
+    monkeypatch.setenv("POSTGRES_APP_USER", "unit_app")
+    monkeypatch.setenv("POSTGRES_APP_PASSWORD", "unit-test-pg")
+    monkeypatch.setenv("REDIS_PASSWORD", "unit-test-redis")
     return project
 
 
@@ -115,11 +108,9 @@ import sys
 from fastapi.testclient import TestClient
 
 from app import main
-from app.core.config import settings
 
 expected_title = sys.argv[1]
-assert main.settings is settings
-assert main.app.title == settings.app_name
+assert main.app.title == main.settings.app_name
 with TestClient(main.app) as client:
     schema = client.get("/openapi.json")
     assert schema.status_code == 200

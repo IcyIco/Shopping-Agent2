@@ -1,40 +1,79 @@
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import SecretStr
+from dotenv import dotenv_values
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+Port = Annotated[int, Field(ge=1, le=65535)]
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=PROJECT_ROOT / ".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
+        env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8",
+        extra="ignore", hide_input_in_errors=True,
     )
 
     app_name: str = "Shopping Agent"
     app_env: Literal["development", "testing", "production"] = "development"
-
     postgres_host: str = "127.0.0.1"
-    postgres_port: int = 5432
+    postgres_port: Port = 5432
     postgres_db: str = "shopping_agent"
     postgres_user: str = "shopping_agent"
     postgres_password: SecretStr | None = None
+    postgres_app_user: str | None = None
+    postgres_app_password: SecretStr | None = None
+    redis_host: str = "127.0.0.1"
+    redis_port: Port = 6379
+    redis_password: SecretStr | None = None
+    dependency_timeout: float = Field(default=2.0, gt=0, le=30)
 
-    def postgres_url(self) -> URL:
-        if not self.postgres_password:
-            raise ValueError("POSTGRES_PASSWORD is required to connect to PostgreSQL")
-        return URL.create(
-            drivername="postgresql+asyncpg",
-            username=self.postgres_user,
-            password=self.postgres_password.get_secret_value(),
-            host=self.postgres_host,
-            port=self.postgres_port,
-            database=self.postgres_db,
-        )
+    @field_validator("postgres_password", "postgres_app_password", "redis_password")
+    @classmethod
+    def check_password(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            raw = value.get_secret_value()
+            if not raw.strip() or raw.startswith("replace-with-"):
+                raise ValueError("set a local password")
+        return value
+
+    @model_validator(mode="after")
+    def check_app_credentials(self):
+        if bool(self.postgres_app_user) != bool(self.postgres_app_password):
+            raise ValueError("set both POSTGRES_APP_USER and POSTGRES_APP_PASSWORD")
+        if self.postgres_app_user == self.postgres_user:
+            raise ValueError("application and migration logins must be different")
+        return self
+
+    def postgres_url(self, *, migration: bool = False) -> URL:
+        if migration:
+            user, password = self.postgres_user, self.postgres_password
+            if password is None:
+                raise ValueError("POSTGRES_PASSWORD is required for migrations")
+        else:
+            user, password = self.postgres_app_user, self.postgres_app_password
+            if not user or password is None:
+                raise ValueError("POSTGRES_APP_USER and POSTGRES_APP_PASSWORD are required for the application")
+        return URL.create("postgresql+asyncpg", username=user, password=password.get_secret_value(),
+                          host=self.postgres_host, port=self.postgres_port, database=self.postgres_db)
 
 
-settings = Settings()
+def load_test_settings(path: Path = PROJECT_ROOT / ".env.test") -> Settings:
+    if not path.is_file():
+        raise ValueError("missing .env.test; run scripts/init_test_env.py")
+    values = {k.lower(): v for k, v in dotenv_values(path, interpolate=False).items()}
+    required = {"app_env", "postgres_host", "postgres_port", "postgres_db", "postgres_user",
+                "postgres_password", "postgres_app_user", "postgres_app_password",
+                "redis_host", "redis_port", "redis_password"}
+    if not all(values.get(k) for k in required):
+        raise ValueError("incomplete .env.test")
+    config = Settings(_env_file=None, **values)
+    if config.app_env != "testing" or config.postgres_db != "shopping_agent_test":
+        raise ValueError("expected the dedicated shopping_agent_test database")
+    if config.postgres_host != "127.0.0.1" or config.redis_host != "127.0.0.1":
+        raise ValueError("expected local Compose test instances")
+    if config.postgres_port == 5432 or config.redis_port == 6379:
+        raise ValueError("set dedicated test ports")
+    return config

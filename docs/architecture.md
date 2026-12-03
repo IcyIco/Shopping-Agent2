@@ -1,29 +1,31 @@
-# 架构
+# P1 批次 A 后端与数据模型
 
-Shopping Agent 采用模块化单体和分层架构。后端由一个 FastAPI 应用提供 API，按业务能力逐步划分模块。
+## 请求和资源的生命周期
 
-## P1.1 后端
+Uvicorn 从 `app.main:app` 启动。开发配置按进程环境、项目根目录的 `.env`、默认值的顺序解析。测试直接向 `app.factory.create_app` 传入配置。每个应用实例在 FastAPI lifespan 中创建一个异步 SQLAlchemy Engine、一份会话工厂和一个 Redis 客户端，退出时逆序关闭。启动中途失败时，已经创建的资源同样会释放。
 
-Uvicorn 加载 `app.main:app`。`app/main.py` 创建 FastAPI 实例，通过 `include_router()` 注册 `app/api/health.py` 提供的 APIRouter。路由模块声明 HTTP 方法、路径和处理函数。FastAPI 将处理函数返回的字典序列化为 JSON。
+`app.storage.database.get_session` 为每个请求提供独立的 AsyncSession，用毕关闭。写入服务应在返回成功响应前完成事务。未提交的改动在会话关闭时回滚。并行任务各自获取会话。
 
-`GET /health` 检查应用是否能处理请求，返回 HTTP 200 和 `{"status": "ok"}`。FastAPI 同时提供 `/docs` 和 `/openapi.json`。测试从同一应用入口导入 `app`，通过 TestClient 验证健康接口。
+`/health` 检查进程。`/ready` 分别执行 PostgreSQL `SELECT 1` 和 Redis `PING`。两项探测并行、各有超时，HTTP 响应只包含就绪状态及故障依赖名。业务持久化使用 PostgreSQL。Redis 客户端支持带 TTL 的读写、删除和认证。键按 `shopping:<用途>:<标识>` 命名，测试探针使用随机后缀。
 
-## P1.2 应用配置
+## 七表数据字典
 
-Python 首次导入 `app/core/config.py` 时创建共享的 `settings` 实例。`app/main.py` 导入该实例，将 `settings.app_name` 交给 FastAPI 作为应用标题。后续需要配置的模块可从 `app.core.config` 导入同一个对象。Swagger UI 和 OpenAPI 规范都使用这个标题。更新配置后，重启后端进程即可加载新值。
+基线修订为 `p1a_0001`，以空库为起点。各表均使用 UUID 主键，应用生成新记录的 UUID。创建时间使用带时区的 PostgreSQL 时间戳。商品、券和订单还各有唯一的公开业务编号，用于沿用一期数据、接口和展示顺序。
 
-`app/core/config.py` 使用 Pydantic Settings 集中声明 `app_name` 和 `app_env` 两个字符串字段。模块从 `config.py` 的实际位置向上定位项目根目录，读取该目录的 `.env`。每项设置依次采用系统环境变量、`.env` 中的值、类中声明的默认值。`APP_ENV` 接受 `development`、`testing` 或 `production`。无效值会导致配置校验失败，应用无法启动。
+| 表 | 字段与含义 | 关键约束及删除行为 |
+| --- | --- | --- |
+| `users` | `username`、`password_hash`、`created_at` | 用户名唯一。存在该用户的订单时禁止删除用户 |
+| `products` | `public_code`、`name`、`category`、`price`、`sales`、`rating`、`stock`；`tags`、`colors`、`specifications`、`description`、`review_summary`、`selling_points` | 价格、销量、库存非负，好评率 0～100。类目、价格和公开编号组成复合索引 |
+| `coupons` | `public_code`、`name`、`category`、`min_spend`、`discount` | 类目为空表示全品类。门槛与优惠额均大于零 |
+| `orders` | `public_code`、`user_id`、`status`、`tracking`、`created_at` | 外键指向用户；按用户与创建时间建立索引。物流 JSONB 数组保留一期原始时间文本及节点顺序 |
+| `order_items` | `order_id`、`product_id`、`product_code`、`product_name`、`unit_price`、`quantity` | 数量大于零，成交单价非负。随订单删除。商品删除仅置空商品外键，历史编号、名称、数量与成交价保留 |
+| `sessions` | `user_id`、`title`、`created_at` | 归属用户。按用户与创建时间建立索引；用户删除时级联删除其会话 |
+| `messages` | `session_id`、`position`、`role`、`content`、`payload`、`created_at` | 会话外键级联删除；会话内序号从 1 开始且唯一。角色支持 user、assistant、system、tool |
 
-根目录的 `.env.example` 提供配置示例，`.env` 保存本地配置并由 Git 忽略。测试通过临时配置和独立 Python 进程验证读取优先级、运行环境校验、配置对象共享、不同工作目录下的文件定位以及重启后的文档标题。
+金额单位为人民币元。价格、门槛、优惠额和订单明细单价统一采用 `Decimal` 和 `NUMERIC(12,2)`。修订 `p1a_0002` 为四列各加一条有限值 CHECK，保留原有的正数、非负数条件。后续 Pydantic 金额字段也必须拒绝 NaN 和正负无穷。商品标签、颜色、规格及卖点存为 JSONB，消息的结构化信息可保存在 `payload`。用户、订单、会话和消息的归属关系由外键表达；后续受保护的查询还需按登录用户筛选。
 
-## 后续规划
+批次 D 追加消息时，在短事务内锁住所属会话行、分配序号并写入，按序号恢复历史。等待模型的操作放在事务外。批次 B 导入订单时将补充一期缺少的数量与成交价，并记录教学快照的生成规则。
 
-| 部分 | 计划职责 |
-| --- | --- |
-| API 层 | HTTP 路由、请求校验、响应与错误映射 |
-| 应用层 | 编排导购用例及智能体工作流，按后续里程碑引入 LangGraph 和大模型 |
-| 领域层 | 承载商品、优惠和订单等业务规则 |
-| 基础设施层 | 接入 PostgreSQL 持久化、Redis 缓存和 RAG 检索所需的外部设施 |
-| 前端 | 使用 Vue 3 通过 HTTP API 提供导购交互 |
+## 迁移与运行权限
 
-应用层协调领域逻辑和外部接口调用，领域规则保持独立于 HTTP 框架与基础设施实现。具体模块和契约随里程碑落地。
+`backend/migrations/versions` 保存各版本独立的 DDL，Alembic 对照业务模型元数据检查结构漂移。迁移账号负责建表和授权，业务账号获得七张业务表的 SELECT、INSERT、UPDATE、DELETE 权限。新建或重建表后运行授权脚本。FastAPI 只接受专用业务账号。迁移账号可独立执行 Alembic。业务账号没有迁移版本表写权限，授权脚本同时取消本项目数据库的公共临时建表权限。首次初始化、测试环境和各命令的运行目录见 [README](../README.md)。
