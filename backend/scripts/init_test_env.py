@@ -6,6 +6,8 @@ from secrets import token_hex
 if __name__ == "__main__":
     target = Path(__file__).resolve().parents[2] / ".env.test"
     contents = f"""APP_ENV=testing
+JWT_SECRET_KEY={token_hex(32)}
+JWT_ACCESS_MINUTES=30
 POSTGRES_HOST=127.0.0.1
 POSTGRES_PORT=15432
 POSTGRES_DB=shopping_agent_test

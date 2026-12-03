@@ -30,7 +30,18 @@ class Settings(BaseSettings):
     redis_password: SecretStr | None = None
     seed_demo_a_password: SecretStr | None = None
     seed_demo_b_password: SecretStr | None = None
+    jwt_secret_key: SecretStr | None = None
+    jwt_access_minutes: int = Field(default=30, ge=1, le=10080)
     dependency_timeout: float = Field(default=2.0, gt=0, le=30)
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def check_jwt_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            key = value.get_secret_value()
+            if key != key.strip() or len(key.encode("utf-8")) < 32 or key.startswith("replace-with-"):
+                raise ValueError("set a private JWT signing key of at least 32 bytes")
+        return value
 
     @field_validator("postgres_password", "postgres_app_password", "redis_password")
     @classmethod
@@ -68,7 +79,7 @@ def load_test_settings(path: Path = PROJECT_ROOT / ".env.test") -> Settings:
     values = {k.lower(): v for k, v in dotenv_values(path, interpolate=False).items()}
     required = {"app_env", "postgres_host", "postgres_port", "postgres_db", "postgres_user",
                 "postgres_password", "postgres_app_user", "postgres_app_password",
-                "redis_host", "redis_port", "redis_password"}
+                "redis_host", "redis_port", "redis_password", "jwt_secret_key"}
     if not all(values.get(k) for k in required):
         raise ValueError("incomplete .env.test")
     config = Settings(_env_file=None, **values)

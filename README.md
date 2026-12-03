@@ -90,4 +90,18 @@ Set-Location backend
 
 金额对外序列化为两位小数字符串。输入校验拒绝非法参数、非有限金额以及含有非零分以下金额的输入。SQL 负责确定性的类目、规格、价格判断和排序；文本匹配使用完整目录里的类目和标签词表，按最长标签优先处理中文复合词，保留完整名称、编号及拉丁型号边界语义。所有文本条件与预算条件生效后才计算总数并分页。业务调用方可直接使用 `app.services.catalog` 的三个异步查询函数及 `app.schemas.catalog` 的参数模型。
 
+## 用户认证与本人订单
+
+启动 FastAPI 前，在项目根目录的私有 `.env` 配置 `JWT_SECRET_KEY`。使用密码学随机源生成至少 32 字节的密钥，例如 Python 的 `secrets.token_hex(32)`；开发与测试各用一个密钥。测试配置生成器会向新建的 `.env.test` 写入随机密钥，既有测试配置需要补充该字段。`JWT_ACCESS_MINUTES` 默认 30，可配置为 1～10080 分钟。更换密钥后需重启应用，旧签名令牌随之失效。
+
+| 接口 | 请求及返回 |
+| --- | --- |
+| `POST /auth/register` | JSON 字段 `username`、`password`。用户名去除首尾空白、区分大小写，最长 100 字符。注册密码 8～1024 字符，保留空格。成功返回 201 和 `id`、`username`、`created_at`。重名返回 409。 |
+| `POST /auth/login` | 相同的 JSON 字段。成功返回 200、`access_token`、`token_type=bearer` 与以秒为单位的 `expires_in`。用户名或密码错误统一返回 401。 |
+| `GET /auth/me` | 返回当前用户的公开账号字段。 |
+| `GET /orders` | 返回本人订单摘要，字段为公开订单号 `id`、`status`、`created_at`，外层包含 `total`、`page`、`page_size` 和 `items`。页码从 1 开始，每页默认 20、最多 100，按创建时间降序、公开订单号升序排列。 |
+| `GET /orders/{order_id}` | 返回本人订单摘要、有序物流节点和订单明细快照。每条明细返回 `product_code`、`product_name`、两位小数的 `unit_price` 及 `quantity`。空物流返回空数组。 |
+
+后三个接口通过请求头 `Authorization: Bearer <access_token>` 鉴权。缺失、过期、无效令牌或用户已不存在时返回 401。合法格式的陌生订单号和他人的订单号均返回相同的 404；参数格式错误返回 422。商品和优惠三个接口继续公开。两名模拟用户沿用批次 B 的哈希，用首次种子导入时对应的本地密码登录。修改种子配置不会重置已有账号密码。
+
 [七表数据字典与事务约定](docs/architecture.md) · [开发约束](AGENTS.md)

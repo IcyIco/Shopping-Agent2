@@ -1,3 +1,4 @@
+from secrets import token_hex
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -8,7 +9,7 @@ from app.core.config import Settings
 
 
 def config():
-    return Settings(_env_file=None, postgres_app_user="unit_app",
+    return Settings(_env_file=None, jwt_secret_key=token_hex(32), postgres_app_user="unit_app",
                     postgres_app_password="unit-test-pg", redis_password="unit-test-redis")
 
 

@@ -1,4 +1,5 @@
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -89,6 +90,7 @@ def isolated_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     app_source = Path(__file__).resolve().parents[1] / "app"
     shutil.copytree(app_source, backend / "app", ignore=shutil.ignore_patterns("__pycache__"))
     monkeypatch.setenv("PYTHONPATH", str(backend))
+    monkeypatch.setenv("JWT_SECRET_KEY", secrets.token_hex(32))
     monkeypatch.setenv("POSTGRES_APP_USER", "unit_app")
     monkeypatch.setenv("POSTGRES_APP_PASSWORD", "unit-test-pg")
     monkeypatch.setenv("REDIS_PASSWORD", "unit-test-redis")

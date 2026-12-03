@@ -7,13 +7,13 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from argon2 import PasswordHasher
 from pydantic import SecretStr, TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import PROJECT_ROOT, Settings, load_test_settings
+from app.core.security import hash_password
 from app.models import Coupon, Order, OrderItem, Product, User
 from app.schemas.catalog import (
     CatalogModel, CouponData, Label, OrderCode, ProductCode, ProductContent, ProductSummary,
@@ -119,7 +119,7 @@ async def import_seed(db: AsyncSession, seed: CatalogSeed, passwords: dict[str, 
             secret = passwords.get(name)
             if secret is None or not secret.get_secret_value().strip():
                 raise ValueError(f"set SEED_{name.upper()}_PASSWORD for first import")
-            hashed = await asyncio.to_thread(PasswordHasher().hash, secret.get_secret_value())
+            hashed = await hash_password(secret)
             users.append(dict(id=key, username=name, password_hash=hashed))
 
         counts = {"users": await insert_rows(db, User, users)}
