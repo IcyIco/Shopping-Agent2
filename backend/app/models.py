@@ -102,9 +102,10 @@ class OrderItem(Entity, Base):
 
 class ChatSession(Entity, Created, Base):
     __tablename__ = "sessions"
-    __table_args__ = (Index("ix_sessions_user_created", "user_id", "created_at"),)
+    __table_args__ = (Index("ix_sessions_user_activity_id", "user_id", "last_active_at", "id"),)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     title: Mapped[str | None] = mapped_column(String(200))
+    last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Message(Entity, Created, Base):
@@ -117,5 +118,5 @@ class Message(Entity, Created, Base):
     session_id: Mapped[UUID] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
     position: Mapped[int]
     role: Mapped[str] = mapped_column(String(16))
-    content: Mapped[str] = mapped_column(Text)
+    content: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)

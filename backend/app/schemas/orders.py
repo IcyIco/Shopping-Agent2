@@ -3,12 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.catalog import Money
-
-
-class OrderPagination(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    page: int = Field(default=1, ge=1)
-    page_size: int = Field(default=20, ge=1, le=100)
+from app.schemas.pagination import Pagination as OrderPagination
 
 
 class OrderSummary(BaseModel):

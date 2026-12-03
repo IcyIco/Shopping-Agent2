@@ -1,4 +1,4 @@
-# P1 批次 A 后端与数据模型
+# P1 后端与数据模型
 
 ## 请求和资源的生命周期
 
@@ -19,10 +19,12 @@ Uvicorn 从 `app.main:app` 启动。开发配置按进程环境、项目根目�
 | `coupons` | `public_code`、`name`、`category`、`min_spend`、`discount` | 类目为空表示全品类。门槛与优惠额均大于零 |
 | `orders` | `public_code`、`user_id`、`status`、`tracking`、`created_at` | 外键指向用户；按用户与创建时间建立索引。物流 JSONB 数组保留一期原始时间文本及节点顺序 |
 | `order_items` | `order_id`、`product_id`、`product_code`、`product_name`、`unit_price`、`quantity` | 数量大于零，成交单价非负。随订单删除。商品删除仅置空商品外键，历史编号、名称、数量与成交价保留 |
-| `sessions` | `user_id`、`title`、`created_at` | 归属用户。按用户与创建时间建立索引；用户删除时级联删除其会话 |
-| `messages` | `session_id`、`position`、`role`、`content`、`payload`、`created_at` | 会话外键级联删除；会话内序号从 1 开始且唯一。角色支持 user、assistant、system、tool |
+| `sessions` | `user_id`、`title`、`created_at`、`last_active_at` | 归属用户。按用户、最近活跃时间和 UUID 建复合索引。用户删除时级联删除其会话 |
+| `messages` | `session_id`、`position`、`role`、`content`、`payload`、`created_at` | 会话外键级联删除。会话内序号从 1 开始且唯一。角色支持 user、assistant、system、tool。纯结构化消息允许正文为 null |
 
-金额单位为人民币元。价格、门槛、优惠额和订单明细单价统一采用 `Decimal` 和 `NUMERIC(12,2)`。修订 `p1a_0002` 为四列各加一条有限值 CHECK，保留原有的正数、非负数条件。后续 Pydantic 金额字段也必须拒绝 NaN 和正负无穷。商品标签、颜色、规格及卖点存为 JSONB，消息的结构化信息可保存在 `payload`。用户、订单、会话和消息的归属关系由外键表达；后续受保护的查询还需按登录用户筛选。
+金额单位为人民币元。价格、门槛、优惠额和订单明细单价统一采用 `Decimal` 和 `NUMERIC(12,2)`。修订 `p1a_0002` 为四列各加一条有限值 CHECK，保留原有的正数、非负数条件。后续 Pydantic 金额字段也必须拒绝 NaN 和正负无穷。商品标签、颜色、规格及卖点存为 JSONB，消息的结构化信息可保存在 `payload`。用户、订单、会话和消息的归属关系由外键表达；订单、会话和消息的查询均在 SQL 中按登录用户筛选。
+
+修订 `p1d_0001` 用会话创建时间与已有消息最新时间的较晚值回填活跃时间，后续创建默认取数据库时间。新索引支持本人会话的稳定倒序分页。
 
 批次 D 追加消息时，在短事务内锁住所属会话行、分配序号并写入，按序号恢复历史。等待模型的操作放在事务外。批次 B 已按一期商品目录生成订单明细快照，每单数量设为 1。模拟归属和导入方式见 README。
 

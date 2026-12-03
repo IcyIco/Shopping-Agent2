@@ -1,6 +1,6 @@
 # Shopping Agent
 
-模拟淘宝商城 AI 导购智能体。P1 批次 A 提供可独立测试的 FastAPI 后端、PostgreSQL 与 Redis 连接管理、七表模型和 Alembic 迁移。
+模拟淘宝商城 AI 导购智能体。P1 提供可独立运行的 FastAPI 后端、PostgreSQL 与 Redis、商城种子数据、JWT 认证、订单查询和会话历史存储。
 
 ## 配置开发环境
 
@@ -41,14 +41,14 @@ docker compose up -d --wait
 Set-Location backend
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m scripts.grant_app_access --env development
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 所有环境的 FastAPI 都要求填写独立的 `POSTGRES_APP_USER` 和 `POSTGRES_APP_PASSWORD`。已有单账号配置须先在本地 `.env` 中补齐应用凭据，再用管理员迁移、运行授权脚本，最后启动 FastAPI。已有普通账号保留原密码。项目专用数据库的 `PUBLIC` 临时建表权限由授权脚本收回，业务连接只需业务表的读写权限。
 
 - [存活检查](http://127.0.0.1:8000/health) 返回 HTTP 200 和 `{"status":"ok"}`。
 - [就绪检查](http://127.0.0.1:8000/ready) 使用应用凭据并行验证两个依赖。均可用时返回 200，有故障时返回 503 和各依赖状态。每项探测的超时由 `DEPENDENCY_TIMEOUT` 控制，单位为秒。
-- [Swagger UI](http://127.0.0.1:8000/docs) 和 [OpenAPI](http://127.0.0.1:8000/openapi.json) 列出两个接口。
+- [Swagger UI](http://127.0.0.1:8000/docs) 和 [OpenAPI](http://127.0.0.1:8000/openapi.json) 提供接口说明、请求示例结构、响应模型和状态码。可通过 Swagger 的 Authorize 输入登录返回的访问令牌。
 
 ## 测试与迁移复现
 
@@ -67,7 +67,7 @@ Set-Location backend
 
 普通测试离线运行。`--integration` 单独选跑真实 PostgreSQL 与 Redis 用例。缺少完整测试配置或依赖不可用时，显式集成测试会失败。配置和连接模块不会因导入而加载开发库凭据。开发入口 `app.main:app` 加载开发配置，测试通过应用工厂传入测试配置。
 
-在新建且可丢弃的测试库中，可用 `alembic -x env=test downgrade base` 回退七表，随后重新执行升级和授权。回退会删除测试库中的业务数据。停止本组服务时，从项目根目录运行 `docker compose -p shopping-agent-test --env-file .env.test stop`，测试卷保留。
+如果库中已有正文为 null 的结构化消息，回退 `p1d_0001` 会被原结构的非空约束阻止。升级和正常运行允许这些消息。在新建且可丢弃的测试库中，可用 `alembic -x env=test downgrade base` 回退七表，随后重新执行升级和授权。回退会删除测试库中的业务数据。停止本组服务时，从项目根目录运行 `docker compose -p shopping-agent-test --env-file .env.test stop`，测试卷保留。
 
 ## 商城样本、种子导入与公开接口
 
@@ -103,5 +103,30 @@ Set-Location backend
 | `GET /orders/{order_id}` | 返回本人订单摘要、有序物流节点和订单明细快照。每条明细返回 `product_code`、`product_name`、两位小数的 `unit_price` 及 `quantity`。空物流返回空数组。 |
 
 后三个接口通过请求头 `Authorization: Bearer <access_token>` 鉴权。缺失、过期、无效令牌或用户已不存在时返回 401。合法格式的陌生订单号和他人的订单号均返回相同的 404；参数格式错误返回 422。商品和优惠三个接口继续公开。两名模拟用户沿用批次 B 的哈希，用首次种子导入时对应的本地密码登录。修改种子配置不会重置已有账号密码。
+
+## 本人会话和消息历史
+
+所有会话接口使用与订单相同的 Bearer JWT。响应中的会话 ID 为 UUID。新会话的活跃时间取创建时间，成功改标题或追加消息后更新。读取详情和历史不会影响排序。
+
+| 接口 | 请求及结果 |
+| --- | --- |
+| `POST /sessions` | 发送 `{}` 或 `{"title":"选购耳机"}`。成功返回 201 和 `id`、`title`、`created_at`、`last_active_at`。标题可省略，填写时为去除首尾空白后的 1～200 字符。 |
+| `GET /sessions` | 页码 `page` 从 1 开始，`page_size` 默认 20、最多 100。返回 `total`、`page`、`page_size`、`items`。按活跃时间、会话 ID 均降序排列。 |
+| `GET /sessions/{session_id}` | 返回本人会话元数据。 |
+| `PATCH /sessions/{session_id}` | 发送含非空 `title` 的 JSON，返回更新后的会话。 |
+| `DELETE /sessions/{session_id}` | 删除会话和所属消息，成功返回 204 空响应。 |
+| `GET /sessions/{session_id}/messages` | `after_position` 默认为 0，`limit` 默认 50、最多 200。返回 `items` 和 `next_after`，按序号升序读取。还有下一页时把游标传为 `after_position`，读到末尾时返回 null。之后轮询可沿用上次读到的末条序号。 |
+
+归属条件由 SQL 执行。格式正确的他人会话 ID 与缺失 ID 均返回 404 和相同的 `detail`。会话列表展示当前活跃顺序，翻页间有新活动时，页内位置可能变化。消息序号在单个会话内固定，可用于增量恢复。
+
+### 服务端追加消息
+
+调用 `app.services.sessions.append_messages(session_factory, user_id, session_id, entries)`。传入应用的 `app.state.sessions` 和已验证的用户 ID。`entries` 是已准备好的 `MessageInput` 列表，返回值为提交完成后的消息列表。每条包含角色、文本及 JSONB `payload`。正文为 null 时可完整保留结构化内容。角色为 `user`、`assistant`、`system` 或 `tool`。消息写入仅向服务端代码开放。
+
+助手的 `payload.tool_calls` 保存含调用 ID 的有序调用列表，可保留函数名和参数原文。工具结果在 `payload.tool_call_id` 中引用同一会话中较早的 `tool_calls[].id`，每个调用接收一个结果，多个结果可按完成顺序写入。商品卡片数组保留项目及展示顺序。每批追加在独立事务内锁定会话行、分配连续序号并更新活跃时间。事务提交后即可在新的数据库连接或 HTTP 请求中恢复历史。外部工具和模型调用应放在追加事务之外。
+
+### 错误响应与请求日志
+
+客户端可用响应头 `X-Request-ID` 定位一次请求。请求日志记录服务端生成的 UUID、匹配的路由模板、状态码及耗时（毫秒）。未匹配的路径记为 `<unmatched>`。请求头、原始 URL、查询串、正文和异常参数均不写入请求日志。已处理的业务错误使用 `{"detail":"说明"}`，校验错误返回 422 和含位置、类型、说明的 `detail` 列表。意外错误返回 500，可凭请求 ID 查询错误类型。
 
 [七表数据字典与事务约定](docs/architecture.md) · [开发约束](AGENTS.md)

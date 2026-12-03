@@ -9,7 +9,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-router = APIRouter()
+router = APIRouter(tags=["运行状态"])
 
 
 class Readiness(BaseModel):
@@ -17,12 +17,12 @@ class Readiness(BaseModel):
     dependencies: dict[str, Literal["ok", "unavailable"]]
 
 
-@router.get("/health")
+@router.get("/health", summary="检查进程存活状态")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/ready", responses={503: {"model": Readiness}})
+@router.get("/ready", summary="检查 PostgreSQL 和 Redis 可用性", responses={503: {"model": Readiness}})
 async def ready(request: Request, response: Response) -> Readiness:
     state = request.app.state
 
