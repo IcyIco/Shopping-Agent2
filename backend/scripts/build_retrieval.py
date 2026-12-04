@@ -14,12 +14,12 @@ from app.storage.database import create_database
 
 async def run(env):
     config = load_test_settings() if env == "test" else Settings()
-    if env == "development" and config.app_env != "development":
+    if env != "test" and config.app_env != env:
         raise ValueError("expected a development database")
     engine, sessions = create_database(config)
     try:
         async with engine.connect() as connection, httpx.AsyncClient(
-                base_url=f"http://127.0.0.1:{config.qdrant_port}", timeout=30, trust_env=False) as client:
+                base_url=f"http://{config.qdrant_host}:{config.qdrant_port}", timeout=30, trust_env=False) as client:
             # Session-level advisory lock: serialize publishers without an open database transaction during inference.
             acquired = await connection.scalar(text("SELECT pg_try_advisory_lock(77241628)"))
             await connection.commit()
@@ -38,5 +38,5 @@ async def run(env):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(__doc__)
-    parser.add_argument("--env", choices=["development", "test"], required=True)
+    parser.add_argument("--env", choices=["development", "test", "production"], required=True)
     asyncio.run(run(parser.parse_args().env))

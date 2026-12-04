@@ -1,4 +1,51 @@
-# P1 后端与数据模型
+# 二期架构与数据模型
+
+```mermaid
+flowchart LR
+  UI[Vue 3 / Pinia] --> N[Nginx]
+  N --> API[FastAPI / JWT]
+  API --> S[商城、订单、个人与会话服务]
+  API --> G[LangGraph 路由与规划]
+  G --> E[导购、比价、售后专家]
+  E --> S
+  E --> R[混合召回与重排]
+  R --> V[Qdrant]
+  R --> M[本地中文 ONNX 模型]
+  S --> P[(PostgreSQL)]
+  R --> P
+  S --> C[(Redis)]
+  R --> C
+  G --> L[DeepSeek]
+  G --> H[回答、证据与工具消息]
+  H --> P
+  H --> UI
+```
+
+一期使用本地模拟目录、单模型工具循环和最小网页。二期沿用公开编号、关键词和型号边界、优惠门槛、订单状态及物流记录。商品事实、用户归属和历史成交快照进入 PostgreSQL。模型语义决策由 LangGraph 协调；Decimal 计算、鉴权和售后状态迁移由业务层执行。Vue 通过 HTTP 及 SSE 消费同一后端。模块化单体允许三个专家直接复用经过接口测试的业务服务。
+
+## 编排、检索与接口边界
+
+路由器给出意图与最多三个任务。Planner 检查前序依赖，把已就绪的任务并行交给对应专家。每个专家只能调用自身白名单内、通过 Pydantic 校验的工具。回答节点使用本轮证据，按实际引用生成卡片、报价、售后草稿或带版本的引用。会话 ID 与用户 ID 由已认证请求传入；模型参数不能指定另一个身份。用户确认售后草稿时才发生业务写入。
+
+| 专家 | 允许的工具 |
+| --- | --- |
+| 导购 | `search_products`、`product_detail`、`retrieve`、`my_favorites`、`compare_products` |
+| 比价 | `search_products`、`product_detail`、`coupons`、`retrieve`、`compare_products`、`quote_coupons` |
+| 售后 | `my_orders`、`order_detail`、`retrieve`、`after_sale_status`、`prepare_after_sale` |
+
+索引构建从当前商品和知识文件清洗、切分，保留来源编号、版本及字符区间。查询先用 PostgreSQL 限定当前商品版本、类目和价格，在 Qdrant 合并 BM25 稀疏检索和 BGE 向量检索结果，交给本地交叉编码器重排。去重、相关性阈值与数据库复核在返回引用前执行。低相关候选可以为空。
+
+| 对外资源（发布网关统一加 `/api`） | 范围 |
+| --- | --- |
+| `/health`、`/ready`、`/docs`、`/openapi.json` | 运行状态和具体的请求、响应、参数契约 |
+| `/auth/register`、`/auth/login`、`/auth/me` | 注册、签发 JWT、读取当前用户 |
+| `/products`、`/products/{id}`、`/compare`、`/coupons`、`/coupons/quote`、`/retrieval` | 公开商品、对比、报价及检索 |
+| `/orders`、`/orders/{id}`、`/orders/{id}/after-sale` | 本人订单、物流、模拟申请与进度 |
+| `/me/preferences`、`/me/favorites`、`/me/favorites/{code}` | 已确认偏好的读取/替换/清除，收藏的读取/添加/移除 |
+| `/sessions`、`/sessions/{id}`、`/sessions/{id}/messages`、`/sessions/{sid}/messages/{mid}/feedback` | 本人会话生命周期、历史和反馈 |
+| `/chat/stream`、`/chat/{run_id}/cancel` | 开始 SSE 回答、中断本人执行 |
+
+P4 修订 `p4_0001` 增加三张表。`user_preferences` 以用户主键关联 JSONB 设置，`favorites` 以用户和商品联合主键去重，`after_sales` 对订单有唯一外键，类型和状态受检查约束。三类数据随所属记录级联清理。回答反馈存于原消息 payload。下面保留 P1 七表基线及事务约定。
 
 ## 请求和资源的生命周期
 

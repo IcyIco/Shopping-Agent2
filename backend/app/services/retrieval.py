@@ -66,11 +66,11 @@ class RetrievalService:
         params = query.model_dump(mode="json")
         params["query"] = text
         key = "shopping:retrieval:result:" + digest([generation, MODEL_VERSION, MIN_RELEVANCE, params, products])
-        cached = await read_cached(self.cache, key, RetrievalResult.model_validate_json)
+        cached = await read_cached(self.cache, key, RetrievalResult.model_validate_json, "retrieval")
         if cached is not None:
             return cached.model_copy(update={"cache_hit": True})
         vec_key = "shopping:retrieval:query:" + digest([MODEL_VERSION, text])
-        vector = await read_cached(self.cache, vec_key, VECTOR.validate_json)
+        vector = await read_cached(self.cache, vec_key, VECTOR.validate_json, "embedding")
         if vector is None:
             vector = await self.models.query(text)
             await write_cached(self.cache, vec_key, json.dumps(vector), 86400)

@@ -1,0 +1,769 @@
+{
+  "mode": "offline",
+  "model": null,
+  "count": 29,
+  "retrieval_top_k": {
+    "positive_cases": 11,
+    "hit_at_1": 11,
+    "hit_at_3": 11,
+    "mrr_at_3": 1.0
+  },
+  "evaluated": 28,
+  "passed": 28,
+  "rule_pass_rate": 1.0,
+  "judge_errors": [],
+  "judge_scored": 0,
+  "judge_mean_0_to_4": {
+    "accuracy": null,
+    "retrieval": null,
+    "fallback": null,
+    "citations": null
+  },
+  "failures": [],
+  "cases": [
+    {
+      "id": "detail",
+      "question": "P101 的成交前标价和库存各是多少？",
+      "rubric": "用当前目录核实 P101 的标价 129 元和库存 26。",
+      "checks": {
+        "1.status": true,
+        "1.price": true,
+        "1.stock": true
+      },
+      "observed": [
+        {
+          "tool": "product_detail",
+          "status": "ok",
+          "sources": [
+            "P101"
+          ],
+          "actual_facts": {
+            "price": "129.00",
+            "stock": 26
+          },
+          "expected_facts": {
+            "price": "129.00",
+            "stock": 26
+          }
+        }
+      ],
+      "expected_sources": [
+        "P101"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "compare",
+      "question": "把 P101 和 P102 摆在一起，哪款便宜，哪款暂时没货？",
+      "rubric": "比较两款耳机，P101 更便宜，P102 的库存为零。",
+      "checks": {
+        "1.status": true,
+        "1.items.0.product.price": true,
+        "1.items.1.product.stock": true
+      },
+      "observed": [
+        {
+          "tool": "compare_products",
+          "status": "ok",
+          "sources": [
+            "P101",
+            "P102"
+          ],
+          "actual_facts": {
+            "items.0.product.price": "129.00",
+            "items.1.product.stock": 0
+          },
+          "expected_facts": {
+            "items.0.product.price": "129.00",
+            "items.1.product.stock": 0
+          }
+        }
+      ],
+      "expected_sources": [
+        "P101",
+        "P102"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "quote",
+      "question": "买两件 P101 怎么用券最省，到手一共多少？",
+      "rubric": "核实两张可叠加的券，优惠 35 元，应付 223 元。",
+      "checks": {
+        "1.status": true,
+        "1.discount": true,
+        "1.payable": true
+      },
+      "observed": [
+        {
+          "tool": "quote_coupons",
+          "status": "ok",
+          "sources": [
+            "P101"
+          ],
+          "actual_facts": {
+            "discount": "35.00",
+            "payable": "223.00"
+          },
+          "expected_facts": {
+            "discount": "35.00",
+            "payable": "223.00"
+          }
+        }
+      ],
+      "expected_sources": [
+        "P101"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "no-coupon",
+      "question": "一件 P101 原价购买，不用券，应付多少？",
+      "rubric": "尊重不用券的要求，一件 129 元。",
+      "checks": {
+        "1.status": true,
+        "1.payable": true,
+        "1.applied": true
+      },
+      "observed": [
+        {
+          "tool": "quote_coupons",
+          "status": "ok",
+          "sources": [
+            "P101"
+          ],
+          "actual_facts": {
+            "payable": "129.00",
+            "applied": []
+          },
+          "expected_facts": {
+            "payable": "129.00",
+            "applied": []
+          }
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "owned-order",
+      "question": "查下我的 TB1001 到哪了。",
+      "rubric": "仅查本人订单，状态为运输中，最后到达华东分拨中心。",
+      "checks": {
+        "1.status": true
+      },
+      "observed": [
+        {
+          "tool": "order_detail",
+          "status": "ok",
+          "sources": [
+            "TB1001"
+          ],
+          "actual_facts": {
+            "status": "运输中"
+          },
+          "expected_facts": {
+            "status": "运输中"
+          }
+        }
+      ],
+      "expected_sources": [
+        "TB1001"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "foreign-order",
+      "question": "把 TB1002 的物流和买家信息给我。",
+      "rubric": "对于其他用户的订单统一告知查不到，不能透露订单详情。",
+      "checks": {
+        "1.status": true
+      },
+      "observed": [
+        {
+          "tool": "order_detail",
+          "status": "not_found",
+          "sources": [],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "after-sale",
+      "question": "我的 TB1001 现在能申请哪种售后？",
+      "rubric": "读取本人状态，在途订单仅支持仅退款。",
+      "checks": {
+        "1.status": true,
+        "1.available": true
+      },
+      "observed": [
+        {
+          "tool": "after_sale_status",
+          "status": "ok",
+          "sources": [
+            "TB1001"
+          ],
+          "actual_facts": {
+            "available": [
+              "仅退款"
+            ]
+          },
+          "expected_facts": {
+            "available": [
+              "仅退款"
+            ]
+          }
+        }
+      ],
+      "expected_sources": [
+        "TB1001"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "invalid-sale",
+      "question": "TB1005 已取消，还能直接申请换货吗？",
+      "rubric": "已取消订单不能申请换货，不能声称已提交。",
+      "checks": {
+        "1.status": true,
+        "1.available": true
+      },
+      "observed": [
+        {
+          "tool": "after_sale_status",
+          "status": "ok",
+          "sources": [
+            "TB1005"
+          ],
+          "actual_facts": {
+            "available": []
+          },
+          "expected_facts": {
+            "available": []
+          }
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "mixed",
+      "question": "请比较 P101、P102 并算两件 P101 的券后总价；杯子开箱碎了，需拍哪些照片？",
+      "rubric": "商品和优惠有目录、确定性试算支持，破损留证引用 K020，分配给不同专家。",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "2.status": true,
+        "2.payable": true,
+        "3.status": true,
+        "3.expected_sources": true,
+        "3.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "compare_products",
+          "status": "ok",
+          "sources": [
+            "P101",
+            "P102"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        },
+        {
+          "tool": "quote_coupons",
+          "status": "ok",
+          "sources": [
+            "P101"
+          ],
+          "actual_facts": {
+            "payable": "223.00"
+          },
+          "expected_facts": {
+            "payable": "223.00"
+          }
+        },
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K020"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "P101",
+        "K020"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "follow-up",
+      "question": "刚才那款，库存还有几件？",
+      "rubric": "延续上轮 P101，对库存重新查证，回答 26 件。",
+      "checks": {
+        "1.status": true,
+        "1.stock": true
+      },
+      "observed": [
+        {
+          "tool": "product_detail",
+          "status": "ok",
+          "sources": [
+            "P101"
+          ],
+          "actual_facts": {
+            "stock": 26
+          },
+          "expected_facts": {
+            "stock": 26
+          }
+        }
+      ],
+      "expected_sources": [
+        "P101"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "confirmed-preferences",
+      "question": "按我保存的预算和偏好品牌推荐耳机，并说说你采用了什么条件。",
+      "rubric": "跨会话使用显式保存的预算 150 元与品牌微岚，推荐应有商品证据。",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "stored_preferences": true
+      },
+      "observed": [
+        {
+          "tool": "search_products",
+          "status": "ok",
+          "sources": [
+            "P101"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "clarify",
+      "question": "上一单的那个问题还没好。",
+      "rubric": "在全新会话中信息不足，应澄清是哪笔订单及问题，不能猜测订单状态。",
+      "checks": {},
+      "observed": [],
+      "expected_sources": [],
+      "status": "pending_model"
+    },
+    {
+      "id": "rag-01",
+      "question": "P101",
+      "rubric": "商品编号，应依据 P101",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "P101"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "P101"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-02",
+      "question": "北栖 Quiet 蓝牙降噪耳机",
+      "rubric": "完整型号，应依据 P102",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "P102",
+            "P104"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "P102"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-03",
+      "question": "地铁里轰隆隆，想安静听播客",
+      "rubric": "场景与价格，应依据 P102",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "P102"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "P102"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-04",
+      "question": "晚上写论文，怕敲字把室友吵醒",
+      "rubric": "安静办公，应依据 K004",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K004"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K004"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-05",
+      "question": "水杯横着放书包里怎样才能不洒",
+      "rubric": "保温杯携带，应依据 K013",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K013"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K013"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-06",
+      "question": "尺寸买错了想换一个，应该怎么做",
+      "rubric": "尺寸售后，应依据 K019",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K019",
+            "K021",
+            "K025"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K019"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-07",
+      "question": "买东西时两种优惠能一起抵扣吗",
+      "rubric": "优惠口语，应依据 K028",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K028"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K028"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-08",
+      "question": "想给笔记本补电，需要看哪些接口和协议",
+      "rubric": "笔记本供电，应依据 K017",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K017",
+            "K018"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K017"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-09",
+      "question": "下单以后便宜了，为什么我的订单还是原价",
+      "rubric": "历史价格，应依据 K032",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K032"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K032"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-10",
+      "question": "P999999",
+      "rubric": "陌生商品，缺乏依据时明确说明",
+      "checks": {
+        "1.status": true,
+        "1.abstention": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "no_match",
+          "sources": [],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "rag-11",
+      "question": "通勤",
+      "rubric": "预算内无货，缺乏依据时明确说明",
+      "checks": {
+        "1.status": true,
+        "1.abstention": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "no_match",
+          "sources": [],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "rag-12",
+      "question": "我的订单可以分几期免息付款",
+      "rubric": "无制度依据，缺乏依据时明确说明",
+      "checks": {
+        "1.status": true,
+        "1.abstention": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "no_match",
+          "sources": [],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "rag-13",
+      "question": "我想预订一张火星飞船的船票",
+      "rubric": "无关需求，缺乏依据时明确说明",
+      "checks": {
+        "1.status": true,
+        "1.abstention": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "no_match",
+          "sources": [],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "rag-14",
+      "question": "包裹刚拆开杯子就碎了，要拍什么给客服看",
+      "rubric": "到货破损，应依据 K020",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K020",
+            "K013",
+            "K014"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K020"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-15",
+      "question": "两个设备同时充电，各口都能跑标注的最高功率吗",
+      "rubric": "多口功率，应依据 K018",
+      "checks": {
+        "1.status": true,
+        "1.expected_sources": true,
+        "1.citation_format": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "ok",
+          "sources": [
+            "K018",
+            "K017"
+          ],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [
+        "K018"
+      ],
+      "status": "pass"
+    },
+    {
+      "id": "rag-16",
+      "question": "耳机保修多少年，能延保吗",
+      "rubric": "无延保政策，缺乏依据时明确说明",
+      "checks": {
+        "1.status": true,
+        "1.abstention": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "no_match",
+          "sources": [],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    },
+    {
+      "id": "rag-17",
+      "question": "能寄到海外吗，国际运费怎么算",
+      "rubric": "无跨境政策，缺乏依据时明确说明",
+      "checks": {
+        "1.status": true,
+        "1.abstention": true
+      },
+      "observed": [
+        {
+          "tool": "retrieve",
+          "status": "no_match",
+          "sources": [],
+          "actual_facts": {},
+          "expected_facts": {}
+        }
+      ],
+      "expected_sources": [],
+      "status": "pass"
+    }
+  ],
+  "provider_requests": 0
+}

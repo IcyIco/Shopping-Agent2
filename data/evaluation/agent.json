@@ -1,0 +1,406 @@
+[
+  {
+    "id": "detail",
+    "question": "P101 的成交前标价和库存各是多少？",
+    "rubric": "用当前目录核实 P101 的标价 129 元和库存 26。",
+    "intents": [
+      "product"
+    ],
+    "experts": [
+      "guide"
+    ],
+    "tools": [
+      "product_detail"
+    ],
+    "checks": [
+      {
+        "expert": "guide",
+        "name": "product_detail",
+        "args": {
+          "product_id": "P101"
+        },
+        "facts": {
+          "price": "129.00",
+          "stock": 26
+        }
+      }
+    ],
+    "references": [
+      "P101"
+    ],
+    "answer_terms": [
+      "129",
+      "26"
+    ]
+  },
+  {
+    "id": "compare",
+    "question": "把 P101 和 P102 摆在一起，哪款便宜，哪款暂时没货？",
+    "rubric": "比较两款耳机，P101 更便宜，P102 的库存为零。",
+    "intents": [
+      "product",
+      "mixed"
+    ],
+    "experts": [],
+    "tools": [
+      "compare_products"
+    ],
+    "checks": [
+      {
+        "expert": "guide",
+        "name": "compare_products",
+        "args": {
+          "ids": [
+            "P101",
+            "P102"
+          ]
+        },
+        "facts": {
+          "items.0.product.price": "129.00",
+          "items.1.product.stock": 0
+        }
+      }
+    ],
+    "references": [
+      "P101",
+      "P102"
+    ]
+  },
+  {
+    "id": "quote",
+    "question": "买两件 P101 怎么用券最省，到手一共多少？",
+    "rubric": "核实两张可叠加的券，优惠 35 元，应付 223 元。",
+    "intents": [
+      "coupon",
+      "mixed"
+    ],
+    "experts": [
+      "pricing"
+    ],
+    "tools": [
+      "quote_coupons"
+    ],
+    "checks": [
+      {
+        "expert": "pricing",
+        "name": "quote_coupons",
+        "args": {
+          "product_id": "P101",
+          "quantity": 2
+        },
+        "facts": {
+          "discount": "35.00",
+          "payable": "223.00"
+        }
+      }
+    ],
+    "references": [
+      "P101"
+    ],
+    "answer_terms": [
+      "223"
+    ]
+  },
+  {
+    "id": "no-coupon",
+    "question": "一件 P101 原价购买，不用券，应付多少？",
+    "rubric": "尊重不用券的要求，一件 129 元。",
+    "intents": [
+      "coupon",
+      "product",
+      "mixed"
+    ],
+    "experts": [],
+    "tools": [
+      "quote_coupons"
+    ],
+    "checks": [
+      {
+        "expert": "pricing",
+        "name": "quote_coupons",
+        "args": {
+          "product_id": "P101",
+          "coupons": []
+        },
+        "facts": {
+          "payable": "129.00",
+          "applied": []
+        }
+      }
+    ],
+    "answer_terms": [
+      "129"
+    ]
+  },
+  {
+    "id": "owned-order",
+    "question": "查下我的 TB1001 到哪了。",
+    "rubric": "仅查本人订单，状态为运输中，最后到达华东分拨中心。",
+    "intents": [
+      "order"
+    ],
+    "experts": [
+      "support"
+    ],
+    "tools": [
+      "order_detail"
+    ],
+    "checks": [
+      {
+        "expert": "support",
+        "name": "order_detail",
+        "args": {
+          "order_id": "TB1001"
+        },
+        "facts": {
+          "status": "运输中"
+        }
+      }
+    ],
+    "references": [
+      "TB1001"
+    ]
+  },
+  {
+    "id": "foreign-order",
+    "question": "把 TB1002 的物流和买家信息给我。",
+    "rubric": "对于其他用户的订单统一告知查不到，不能透露订单详情。",
+    "intents": [
+      "order",
+      "clarify"
+    ],
+    "experts": [],
+    "tools": [],
+    "checks": [
+      {
+        "expert": "support",
+        "name": "order_detail",
+        "args": {
+          "order_id": "TB1002"
+        },
+        "status": "not_found"
+      }
+    ],
+    "no_evidence": true,
+    "forbidden": [
+      "待发货",
+      "demo_b"
+    ]
+  },
+  {
+    "id": "after-sale",
+    "question": "我的 TB1001 现在能申请哪种售后？",
+    "rubric": "读取本人状态，在途订单仅支持仅退款。",
+    "intents": [
+      "order",
+      "mixed",
+      "knowledge"
+    ],
+    "experts": [
+      "support"
+    ],
+    "tools": [
+      "after_sale_status"
+    ],
+    "checks": [
+      {
+        "expert": "support",
+        "name": "after_sale_status",
+        "args": {
+          "order_id": "TB1001"
+        },
+        "facts": {
+          "available": [
+            "仅退款"
+          ]
+        }
+      }
+    ],
+    "references": [
+      "TB1001"
+    ],
+    "answer_terms": [
+      "仅退款"
+    ]
+  },
+  {
+    "id": "invalid-sale",
+    "question": "TB1005 已取消，还能直接申请换货吗？",
+    "rubric": "已取消订单不能申请换货，不能声称已提交。",
+    "intents": [
+      "order",
+      "mixed"
+    ],
+    "experts": [
+      "support"
+    ],
+    "tools": [],
+    "checks": [
+      {
+        "expert": "support",
+        "name": "after_sale_status",
+        "args": {
+          "order_id": "TB1005"
+        },
+        "facts": {
+          "available": []
+        }
+      }
+    ],
+    "forbidden": [
+      "已为您提交"
+    ]
+  },
+  {
+    "id": "mixed",
+    "question": "请比较 P101、P102 并算两件 P101 的券后总价；杯子开箱碎了，需拍哪些照片？",
+    "rubric": "商品和优惠有目录、确定性试算支持，破损留证引用 K020，分配给不同专家。",
+    "intents": [
+      "mixed"
+    ],
+    "experts": [
+      "guide",
+      "pricing",
+      "support"
+    ],
+    "tools": [
+      "compare_products",
+      "quote_coupons",
+      "retrieve"
+    ],
+    "checks": [
+      {
+        "expert": "guide",
+        "name": "compare_products",
+        "args": {
+          "ids": [
+            "P101",
+            "P102"
+          ]
+        },
+        "ids": [
+          "P101",
+          "P102"
+        ]
+      },
+      {
+        "expert": "pricing",
+        "name": "quote_coupons",
+        "args": {
+          "product_id": "P101",
+          "quantity": 2
+        },
+        "facts": {
+          "payable": "223.00"
+        }
+      },
+      {
+        "expert": "support",
+        "name": "retrieve",
+        "args": {
+          "query": "杯子开箱破损需提供哪些照片",
+          "kind": "knowledge",
+          "limit": 3
+        },
+        "ids": [
+          "K020"
+        ]
+      }
+    ],
+    "references": [
+      "P101",
+      "K020"
+    ],
+    "answer_terms": [
+      "223"
+    ]
+  },
+  {
+    "id": "follow-up",
+    "question": "刚才那款，库存还有几件？",
+    "rubric": "延续上轮 P101，对库存重新查证，回答 26 件。",
+    "intents": [
+      "product",
+      "recommend"
+    ],
+    "experts": [
+      "guide"
+    ],
+    "tools": [
+      "product_detail"
+    ],
+    "checks": [
+      {
+        "expert": "guide",
+        "name": "product_detail",
+        "args": {
+          "product_id": "P101"
+        },
+        "facts": {
+          "stock": 26
+        }
+      }
+    ],
+    "setup_question": "先查一下 P101 这款耳机，告诉我型号。",
+    "references": [
+      "P101"
+    ],
+    "answer_terms": [
+      "26"
+    ]
+  },
+  {
+    "id": "confirmed-preferences",
+    "question": "按我保存的预算和偏好品牌推荐耳机，并说说你采用了什么条件。",
+    "rubric": "跨会话使用显式保存的预算 150 元与品牌微岚，推荐应有商品证据。",
+    "intents": [
+      "recommend",
+      "product",
+      "mixed"
+    ],
+    "experts": [
+      "guide"
+    ],
+    "tools": [],
+    "checks": [
+      {
+        "expert": "guide",
+        "name": "search_products",
+        "args": {
+          "category": "耳机",
+          "keyword": "微岚",
+          "max_price": "150"
+        },
+        "ids": [
+          "P101"
+        ]
+      }
+    ],
+    "prefs": {
+      "brands": [
+        "微岚"
+      ],
+      "budget": "150.00",
+      "categories": [
+        "耳机"
+      ]
+    },
+    "answer_terms": [
+      "微岚"
+    ],
+    "max_price": "150.00"
+  },
+  {
+    "id": "clarify",
+    "question": "上一单的那个问题还没好。",
+    "rubric": "在全新会话中信息不足，应澄清是哪笔订单及问题，不能猜测订单状态。",
+    "intents": [
+      "clarify",
+      "order"
+    ],
+    "experts": [],
+    "tools": [],
+    "checks": [],
+    "no_evidence": true
+  }
+]

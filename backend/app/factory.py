@@ -17,7 +17,7 @@ from app.api.retrieval import router as retrieval_router
 from app.retrieval.index import VectorIndex
 from app.retrieval.models import LocalModels
 from app.services.retrieval import RetrievalService
-from app.api.request_log import log_request
+from app.api.request_log import RequestLog
 from app.api.sessions import router as sessions_router
 from app.api.orders import router as orders_router
 from app.core.security import AccessTokens
@@ -37,7 +37,7 @@ def create_app(config: Settings) -> FastAPI:
             cache = create_cache(config)
             stack.push_async_callback(cache.aclose)
             client = await stack.enter_async_context(httpx.AsyncClient(
-                base_url=f"http://127.0.0.1:{config.qdrant_port}", timeout=15, trust_env=False))
+                base_url=f"http://{config.qdrant_host}:{config.qdrant_port}", timeout=15, trust_env=False))
             index = VectorIndex(client, f"shopping_{config.app_env}")
             app.state.retrieval = RetrievalService(sessions, cache, index, LocalModels(config.retrieval_model_dir))
             model_client = await stack.enter_async_context(httpx.AsyncClient(timeout=25))
@@ -51,7 +51,8 @@ def create_app(config: Settings) -> FastAPI:
     application = FastAPI(title=config.app_name, lifespan=lifespan,
                           description="商城和依赖状态可公开查询。本人订单、会话和历史消息使用 Bearer JWT。"
                                       "每个 API 响应的 X-Request-ID 对应服务端请求日志。")
-    application.middleware("http")(log_request)
+    application.add_middleware(RequestLog)
+    application.state.chat_limit = config.chat_requests_per_minute
     application.include_router(sessions_router)
     application.state.access_tokens = AccessTokens(config)
     application.include_router(auth_router)

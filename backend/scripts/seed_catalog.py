@@ -147,7 +147,7 @@ async def import_seed(db: AsyncSession, seed: CatalogSeed, passwords: dict[str, 
 
 async def main(dataset: str, env: str):
     config = load_test_settings() if env == "test" else Settings()
-    if env == "development" and config.app_env != "development":
+    if env != "test" and config.app_env != env:
         raise ValueError("expected the development configuration")
     seed = load_seed(dataset)
     engine, sessions = create_database(config)
@@ -163,6 +163,6 @@ async def main(dataset: str, env: str):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True, choices=["original", "full"])
-    parser.add_argument("--env", required=True, choices=["development", "test"])
+    parser.add_argument("--env", required=True, choices=["development", "test", "production"])
     args = parser.parse_args()
     asyncio.run(main(args.dataset, args.env))

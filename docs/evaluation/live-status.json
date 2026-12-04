@@ -1,0 +1,200 @@
+{
+  "mode": "live",
+  "model": "deepseek-flash",
+  "count": 29,
+  "retrieval_top_k": {
+    "positive_cases": 0,
+    "hit_at_1": 0,
+    "hit_at_3": 0,
+    "mrr_at_3": null
+  },
+  "evaluated": 0,
+  "passed": 0,
+  "rule_pass_rate": null,
+  "judge_errors": [],
+  "judge_scored": 0,
+  "judge_mean_0_to_4": {
+    "accuracy": null,
+    "retrieval": null,
+    "fallback": null,
+    "citations": null
+  },
+  "failures": [],
+  "cases": [
+    {
+      "id": "detail",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "compare",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "quote",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "no-coupon",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "owned-order",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "foreign-order",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "after-sale",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "invalid-sale",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "mixed",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "follow-up",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "confirmed-preferences",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "clarify",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-01",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-02",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-03",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-04",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-05",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-06",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-07",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-08",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-09",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-10",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-11",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-12",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-13",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-14",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-15",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-16",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    },
+    {
+      "id": "rag-17",
+      "status": "pending_key",
+      "checks": {},
+      "judge": "pending_key"
+    }
+  ],
+  "provider_requests": 0
+}

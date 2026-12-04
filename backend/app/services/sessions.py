@@ -1,4 +1,5 @@
 """Owner-scoped sessions and short, atomic message appends for server-side callers."""
+import json
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -6,6 +7,7 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import ChatSession, Message
+from app.storage.cache import read_cached, write_cached
 from app.schemas.sessions import HistoryPage, MessageInput, MessageView, SessionPage, SessionView
 
 
@@ -99,8 +101,17 @@ class SessionChanged(Exception):
     """Another turn committed after this request took its history snapshot."""
 
 
-async def recent_context(sessions, user_id: UUID, session_id: UUID):
+async def recent_context(sessions, user_id: UUID, session_id: UUID, cache=None):
     async with sessions() as db:
+        if cache is not None:
+            head = (select(func.max(Message.position)).where(Message.session_id == session_id).scalar_subquery())
+            row = (await db.execute(select(ChatSession.id, head).where(_owned(user_id, session_id)))).one_or_none()
+            if row is None:
+                raise LookupError("会话不存在")
+            position = row[1] or 0
+            cached = await read_cached(cache, f"shopping:context:{user_id}:{session_id}:{position}", json.loads, "context")
+            if isinstance(cached, list):
+                return position, cached
         stmt = (select(ChatSession.id, Message).outerjoin(Message, Message.session_id == ChatSession.id)
                 .where(_owned(user_id, session_id)).order_by(Message.position.desc()).limit(48))
         rows = (await db.execute(stmt)).all()
@@ -117,7 +128,10 @@ async def recent_context(sessions, user_id: UUID, session_id: UUID):
                 ids = [r.get("id", "") for r in msg.payload.get("cards", []) if isinstance(r, dict)]
                 suffix = "（展示顺序 " + ", ".join(ids[:8]) + "）" if ids else ""
                 context.append({"role": "assistant", "content": msg.content[:1200] + suffix})
-        return last, context[-10:]
+        context = context[-10:]
+    await write_cached(cache, f"shopping:context:{user_id}:{session_id}:{last}",
+                       json.dumps(context, ensure_ascii=False), 300)
+    return last, context
 
 
 async def append_messages(sessions: async_sessionmaker[AsyncSession], user_id: UUID, session_id: UUID,

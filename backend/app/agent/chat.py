@@ -1,7 +1,8 @@
 import asyncio
 from contextlib import suppress
 from dataclasses import dataclass, field
-import logging
+from decimal import Decimal
+from app.core.telemetry import event, trace_id
 from time import monotonic
 from uuid import UUID, uuid4
 
@@ -14,7 +15,6 @@ from app.schemas.sessions import MessageInput
 from app.services.shopping import user_memory
 from app.services.sessions import SessionChanged, append_messages, recent_context
 
-logger = logging.getLogger("uvicorn.error")
 
 
 class Busy(Exception):
@@ -46,7 +46,7 @@ class ChatService:
         self.active = {}
 
     async def prepare(self, owner, request):
-        position, history = await recent_context(self.sessions, owner, request.session_id)
+        position, history = await recent_context(self.sessions, owner, request.session_id, self.tools.cache)
         if request.session_id in self.active:
             raise Busy
         run = Run(uuid4(), owner, request.session_id, request.message, history, position)
@@ -88,7 +88,10 @@ class ChatService:
                      for k in ("prompt_tokens", "completion_tokens", "total_tokens")
                      if any(k in r.get("usage", {}) for r in calls)}
             usage.update(attempts=len(calls), measured=sum("total_tokens" in r.get("usage", {}) for r in calls))
-            meta = {"run_id": str(run.id), "cards": cards, "citations": citations, "usage": usage,
+            estimates = [Decimal(r["estimated_usd"]) for r in calls if r.get("estimated_usd") is not None]
+            usage["priced_attempts"] = len(estimates)
+            usage["known_estimated_usd"] = str(sum(estimates)) if estimates else None
+            meta = {"trace_id": trace_id.get(), "run_id": str(run.id), "cards": cards, "citations": citations, "usage": usage,
                     "actions": [s["action"] for s in used if "action" in s],
                     "comparisons": [s["comparison"] for s in used if "comparison" in s],
                     "quotes": [s["quote"] for s in used if "quote" in s],
@@ -109,7 +112,7 @@ class ChatService:
         except (LookupError, SessionChanged):
             return "error", {"code": "session_changed", "discard_partial": True}
         except Exception as exc:
-            logger.error("agent run=%s error=%s", run.id, type(exc).__name__)
+            event("agent", run_id=str(run.id), stage="error", error=type(exc).__name__)
             return "error", {"code": "turn_failed", "discard_partial": True}
 
     async def events(self, run):

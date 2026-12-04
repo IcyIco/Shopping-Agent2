@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -34,6 +35,11 @@ class Settings(BaseSettings):
     jwt_access_minutes: int = Field(default=30, ge=1, le=10080)
     deepseek_api_key: SecretStr | None = None
     deepseek_model: str = Field(default="deepseek-flash", min_length=1, max_length=80)
+    chat_requests_per_minute: int = Field(default=12, ge=1, le=600)
+    input_hit_usd_per_million: Decimal = Field(default=Decimal("0.006"), ge=0, allow_inf_nan=False)
+    input_miss_usd_per_million: Decimal = Field(default=Decimal("0.30"), ge=0, allow_inf_nan=False)
+    output_usd_per_million: Decimal = Field(default=Decimal("1.20"), ge=0, allow_inf_nan=False)
+    qdrant_host: str = "127.0.0.1"
     qdrant_port: Port = 6333
     retrieval_model_dir: Path | None = None
     dependency_timeout: float = Field(default=2.0, gt=0, le=30)

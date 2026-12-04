@@ -1,6 +1,10 @@
 # Shopping Agent
 
-模拟淘宝商城 AI 导购智能体。P1 提供可独立运行的 FastAPI 后端、PostgreSQL 与 Redis、商城种子数据、JWT 认证、订单查询和会话历史存储。
+教学商城导购系统，包含 Vue 3 商城、FastAPI、三专家 LangGraph 工作流、中文混合检索、个人偏好和模拟售后。
+
+**完整启动**　在仓库根目录运行 `python deploy.py`。Docker Compose 就绪后访问 `http://127.0.0.1:8080`，接口文档在 `/api/docs`。首次运行会生成 Git 忽略的 `.env.release`、初始化独立数据卷并校验两套检索模型。注册即可浏览商城、管理收藏和偏好。模拟账号的初始密码保存在该配置的 `SEED_DEMO_A_PASSWORD` 和 `SEED_DEMO_B_PASSWORD`。需要真实对话时在该文件填写 `DEEPSEEK_API_KEY`，再运行一次启动命令。
+
+[部署、评测及验收手册](docs/release.md) · [最终验收结果](docs/acceptance.md) · [架构与数据模型](docs/architecture.md)
 
 ## 配置开发环境
 
@@ -167,7 +171,7 @@ GET /retrieval?query=尺寸买错了想换一个，应该怎么做&kind=knowledg
 
 Redis 保存查询向量 24 小时、检索结果和热点商品详情各 5 分钟。结果键绑定索引代次、参数及 SQL 核实的候选商品版本、价格和库存。商品详情以行 ID 和 PostgreSQL 行版本区分更新。改价或库存变更即可反映到查询，文案变化的旧片段会被排除直到重建。Redis 不可用时直接计算。
 
-固定验收查询在 `backend/tests/retrieval_cases.json`。有依据的问题按 Top-3 是否包含可引用的预期来源验收，无依据样例检查空结果。样例中的 `evaluation_note` 保留曾出现的错排和干扰来源，供后续 Agent 评估证据选择。从 `backend` 运行 `python -m pytest --integration tests/test_retrieval.py` 可在独立 PostgreSQL、Redis、Qdrant 与真实模型上复验结果、引用、缓存和失败发布。完整回归继续沿用上文的两条 pytest 命令。
+固定验收查询在 `data/evaluation/retrieval.json`。有依据的问题按 Top-3 是否包含可引用的预期来源验收，无依据样例检查空结果。样例中的 `evaluation_note` 保留曾出现的错排和干扰来源，供后续 Agent 评估证据选择。从 `backend` 运行 `python -m pytest --integration tests/test_retrieval.py` 可在独立 PostgreSQL、Redis、Qdrant 与真实模型上复验结果、引用、缓存和失败发布。完整回归继续沿用上文的两条 pytest 命令。
 
 ## P3 导购 Agent 与 SSE
 
@@ -193,7 +197,7 @@ LangGraph 的 Router 一次模型请求完成意图判断与任务拆解；Plann
 
 P4 商城前端位于 `frontend`。在该目录运行 `npm ci` 和 `npm run dev`，打开终端显示的本地地址。开发服务器把 `/api` 和 `/media` 转发到后端，默认端口为 8000，可用 `SHOP_API_TARGET` 指定。页面支持注册和登录，JWT 存在当前标签页的 sessionStorage 中，退出或令牌失效后清除。使用 `npm run build` 进行类型检查并生成静态文件。
 
-从 `backend` 使用项目解释器运行 `python -m scripts.smoke_agent` 可执行一次真实验收。需要已启用的开发库、模拟账号、P2 索引和 DeepSeek 配置。脚本使用独立临时会话，最多发送 6 次真实模型请求并清理本次会话。日常 pytest 回归使用模拟对话模型。
+从 `backend` 使用项目解释器运行 `python -m scripts.smoke_agent` 可验证混合查询和多轮追问。通过实际登录创建临时会话，最多发送 30 次提供商请求，结束后清理会话。缺少密钥时输出 `pending_key`。日常 pytest 使用受控对话模型。
 
 ## P4 商城与个人业务
 

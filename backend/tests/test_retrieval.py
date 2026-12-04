@@ -18,7 +18,7 @@ from app.retrieval.models import RetrievalUnavailable
 from app.schemas.retrieval import RetrievalQuery
 from shop_fixtures import catalog_database, put
 
-CASES = json.loads(Path(__file__).with_name("retrieval_cases.json").read_text(encoding="utf-8"))
+CASES = json.loads((Path(__file__).resolve().parents[2] / "data/evaluation/retrieval.json").read_text(encoding="utf-8"))
 
 
 def test_clean_windows_offsets_sparse_weights_and_duplicates(tmp_path):

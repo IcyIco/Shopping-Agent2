@@ -2,6 +2,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.config import Settings
+from app.core.telemetry import event
 
 
 def create_cache(config: Settings) -> Redis:
@@ -14,13 +15,15 @@ def create_cache(config: Settings) -> Redis:
     )
 
 
-async def read_cached(cache, key, decode):
+async def read_cached(cache, key, decode, family="product"):
     if cache is not None:
         try:
             value = await cache.get(key)
-            return decode(value) if value is not None else None
+            result = decode(value) if value is not None else None
+            event("cache", family=family, status="hit" if result is not None else "miss")
+            return result
         except (RedisError, ValueError, TypeError):
-            pass
+            event("cache", family=family, status="unavailable")
     return None
 
 

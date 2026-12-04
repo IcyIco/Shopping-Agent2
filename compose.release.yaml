@@ -1,0 +1,106 @@
+name: shopping-agent-release
+x-api-env: &api-env
+  APP_ENV: production
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: shop
+  POSTGRES_APP_USER: shop_app
+  POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?use deploy.py}
+  REDIS_HOST: redis
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?use deploy.py}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:?use deploy.py}
+  QDRANT_HOST: qdrant
+  RETRIEVAL_MODEL_DIR: /models
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+  CHAT_REQUESTS_PER_MINUTE: ${CHAT_REQUESTS_PER_MINUTE:-12}
+  INPUT_MISS_USD_PER_MILLION: ${INPUT_MISS_USD_PER_MILLION:-0.30}
+  INPUT_HIT_USD_PER_MILLION: ${INPUT_HIT_USD_PER_MILLION:-0.006}
+  OUTPUT_USD_PER_MILLION: ${OUTPUT_USD_PER_MILLION:-1.20}
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME:-shopping-agent-release}-backend:release
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+services:
+  postgres:
+    image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    environment:
+      POSTGRES_USER: shop_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?use deploy.py}
+      POSTGRES_DB: shop
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U shop_admin -d shop]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?use deploy.py}
+    command: [sh, -ec, 'exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  qdrant:
+    image: qdrant/qdrant:v1.15.5@sha256:0fb8897412abc81d1c0430a899b9a81eb8328aa634e7242d1bc804c1fe8fe863
+    volumes: [qdrant_data:/qdrant/storage]
+    healthcheck:
+      test: [CMD, bash, -ec, 'exec 3<>/dev/tcp/127.0.0.1/6333; printf "GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3; read -r status <&3; [[ "$$status" == *" 200 "* ]]']
+      interval: 4s
+      timeout: 3s
+      retries: 30
+  init:
+    <<: *backend
+    environment:
+      <<: *api-env
+      POSTGRES_USER: shop_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?use deploy.py}
+      SEED_DEMO_A_PASSWORD: ${SEED_DEMO_A_PASSWORD:?use deploy.py}
+      SEED_DEMO_B_PASSWORD: ${SEED_DEMO_B_PASSWORD:?use deploy.py}
+    volumes: ["${MODEL_VOLUME:-models}:/models"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+    command: [python, -m, scripts.initialize_release]
+  api:
+    <<: *backend
+    environment: *api-env
+    volumes: ["${MODEL_VOLUME:-models}:/models:ro"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready',timeout=4)"]
+      interval: 8s
+      timeout: 6s
+      retries: 15
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, http://127.0.0.1:8080/api/health]
+      interval: 8s
+      timeout: 4s
+      retries: 15
+  quality:
+    <<: *backend
+    profiles: [quality]
+    environment:
+      <<: *api-env
+      SEED_DEMO_A_PASSWORD: ${SEED_DEMO_A_PASSWORD:?use deploy.py}
+      SEED_DEMO_B_PASSWORD: ${SEED_DEMO_B_PASSWORD:?use deploy.py}
+    volumes: ["${MODEL_VOLUME:-models}:/models:ro"]
+    command: [python, -m, scripts.evaluate]
+volumes:
+  postgres_data: {}
+  redis_data: {}
+  qdrant_data: {}
+  models: {}

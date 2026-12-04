@@ -7,6 +7,7 @@ from app.agent.chat import Busy
 from app.agent.protocol import ChatInput
 from app.agent.workflow import compact
 from app.api.auth import CurrentUser
+from app.api.rate_limit import check_chat_limit
 
 router = APIRouter(prefix="/chat", tags=["导购对话"], responses={401: {"description": "需要登录"}})
 
@@ -15,6 +16,7 @@ router = APIRouter(prefix="/chat", tags=["导购对话"], responses={401: {"desc
              responses={200: {"content": {"text/event-stream": {}}}, 404: {"description": "会话不存在"},
                         409: {"description": "该会话上一轮仍在运行"}})
 async def stream(data: ChatInput, user: CurrentUser, request: Request):
+    await check_chat_limit(request.app.state.cache, user.id, request.app.state.chat_limit)
     service = request.app.state.chat
     try:
         run = await service.prepare(user.id, data)

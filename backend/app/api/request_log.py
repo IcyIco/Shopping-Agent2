@@ -1,34 +1,45 @@
-import logging
 from time import perf_counter
 from uuid import uuid4
 
-from fastapi import Request
-from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
+from starlette.responses import JSONResponse
 
-logger = logging.getLogger("uvicorn.error")
+from app.core.telemetry import event, trace_id
 
 
-async def log_request(request: Request, call_next):
-    request_id = str(uuid4())
-    start = perf_counter()
-    error = None
-    try:
-        response = await call_next(request)
-    except Exception as exc:
-        # Exception messages can contain SQL parameters, headers or user-supplied values.
-        error = type(exc).__name__
-        response = JSONResponse({"detail": "服务暂时不可用"}, status_code=500)
-    elapsed_ms = (perf_counter() - start) * 1000
-    route = getattr(request.scope.get("route"), "path", None)
-    if route is None:
-        # Starlette serves built-in documentation and mounts without attaching an APIRoute.
-        endpoint = request.scope.get("endpoint")
-        route = next((r.path for r in request.app.routes
-                      if endpoint is not None and getattr(r, "endpoint", None) is endpoint), None)
-        if route is None:
-            route = "/media/catalog/{asset}" if request.scope.get("root_path") == "/media/catalog" else "<unmatched>"
-    response.headers["X-Request-ID"] = request_id
-    logger.log(logging.ERROR if error else logging.INFO,
-               "request_id=%s route=%s status=%d duration_ms=%.2f%s",
-               request_id, route, response.status_code, elapsed_ms, f" error={error}" if error else "")
-    return response
+class RequestLog:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request_id = str(uuid4())
+        token = trace_id.set(request_id)
+        start, status, started, error = perf_counter(), 500, False, None
+
+        async def transmit(message):
+            nonlocal status, started
+            if message["type"] == "http.response.start":
+                started, status = True, message["status"]
+                MutableHeaders(scope=message)["X-Request-ID"] = request_id
+            await send(message)
+
+        try:
+            await self.app(scope, receive, transmit)
+        except Exception as exc:
+            error = type(exc).__name__
+            if started:
+                raise
+            await JSONResponse({"detail": "服务暂时不可用"}, status_code=500)(scope, receive, transmit)
+        finally:
+            route = getattr(scope.get("route"), "path", None)
+            if not route:
+                endpoint = scope.get("endpoint")
+                route = next((r.path for r in scope["app"].routes if endpoint is not None
+                              and getattr(r, "endpoint", None) is endpoint), None)
+            if not route:
+                route = "/media/catalog/{asset}" if scope.get("root_path", "").endswith("/media/catalog") else "<unmatched>"
+            event("http", request_id=request_id, method=scope["method"], route=route, status=status,
+                  duration_ms=round((perf_counter()-start)*1000, 2), error=error)
+            trace_id.reset(token)

@@ -1,6 +1,7 @@
 """DeepSeek's non-thinking chat protocol. No raw prompts, completions or headers are logged."""
 import asyncio
 from collections.abc import Awaitable, Callable
+from decimal import Decimal
 import json
 from time import monotonic
 from typing import Protocol
@@ -8,6 +9,7 @@ from typing import Protocol
 import httpx
 
 from app.agent.protocol import Decision
+from app.core.telemetry import estimate
 
 
 class ModelError(Exception):
@@ -46,6 +48,9 @@ class DeepSeek:
         self.key = config.deepseek_api_key
         self.name = config.deepseek_model
         self.circuit = Circuit()
+        self.prices = (getattr(config, "input_hit_usd_per_million", Decimal("0.006")),
+                       getattr(config, "input_miss_usd_per_million", Decimal("0.30")),
+                       getattr(config, "output_usd_per_million", Decimal("1.20")))
 
     def _status(self, response):
         code = response.status_code
@@ -57,7 +62,7 @@ class DeepSeek:
             raise ModelError("尚未配置 DeepSeek 密钥")
         if self.circuit.open():
             raise ModelError("模型服务暂时熔断")
-        body = dict(model=self.name, messages=messages, thinking={"type": "disabled"}, max_tokens=900)
+        body = dict(model=self.name, messages=messages, thinking={"type": "disabled"}, temperature=0, max_tokens=900)
         if tools:
             body["tools"] = tools
         if json_mode:
@@ -67,6 +72,7 @@ class DeepSeek:
         headers = {"Authorization": "Bearer " + self.key.get_secret_value()}
         for attempt in (1, 2):
             start, sent, usage, status = monotonic(), False, {}, "failed"
+            resolved_model = None
             try:
                 async with asyncio.timeout(25):
                     async with self.client.stream("POST", "https://api.deepseek.com/chat/completions",
@@ -75,6 +81,7 @@ class DeepSeek:
                         if emit is None:
                             data = json.loads(await response.aread())
                             usage = data.get("usage") or {}
+                            resolved_model = data.get("model")
                             choice = data["choices"][0]
                             if choice["finish_reason"] not in ("stop", "tool_calls"):
                                 raise ModelError("模型输出未完成")
@@ -91,6 +98,7 @@ class DeepSeek:
                                     break
                                 data = json.loads(value)
                                 usage = data.get("usage") or usage
+                                resolved_model = data.get("model") or resolved_model
                                 for choice in data.get("choices", []):
                                     delta = choice.get("delta", {}).get("content")
                                     if delta:
@@ -112,9 +120,11 @@ class DeepSeek:
             except (KeyError, ValueError, TypeError, IndexError) as exc:
                 raise ModelError("模型响应格式无效") from exc
             finally:
-                trace({"model": self.name, "attempt": attempt, "status": status,
-                       "ms": round((monotonic()-start)*1000), "usage": {
-                           k: usage[k] for k in ("prompt_tokens", "completion_tokens", "total_tokens") if k in usage}})
+                counts = {k: v for k, v in (usage if isinstance(usage, dict) else {}).items() if k in (
+                    "prompt_tokens", "completion_tokens", "total_tokens", "prompt_cache_hit_tokens",
+                    "prompt_cache_miss_tokens") and type(v) is int and v >= 0}
+                trace({"model": self.name, "provider_model": resolved_model, "attempt": attempt, "status": status, "ms": round((monotonic()-start)*1000),
+                       "usage": counts, "estimated_usd": estimate(counts, self.prices)})
             if error.temporary:
                 self.circuit.failed()
             if sent or not error.temporary or attempt == 2 or self.circuit.open():
