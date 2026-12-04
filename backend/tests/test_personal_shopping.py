@@ -70,8 +70,9 @@ def test_confirmed_memory_across_sessions_feedback_and_account_isolation():
 
         async def stream(self, messages, emit, trace):
             assert json.loads(messages[-1]["content"])["confirmed_memory"] == self.memory[-1]
-            await emit("已核实收藏 [P101]。")
-            return "已核实收藏 [P101]。"
+            text = "{{P101.name}}。" if self.memory[-1] else "想先挑一件看看吗？"
+            await emit(text)
+            return text
 
     async def run():
         async with shop() as (chat, _, client, _, (a, b)):

@@ -96,7 +96,7 @@ def test_judge_receives_turn_evidence_and_keeps_assessment_separate():
             return call("quote_coupons", {"product_id":"P101","quantity":2})
 
         async def stream(self, messages, emit, trace):
-            answer = "应付223元 [P101]。"
+            answer = "{{P101.quote}}。"
             await emit(answer)
             return answer
 

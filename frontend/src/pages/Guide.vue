@@ -229,12 +229,13 @@ async function send() {
               order: '我的订单',
               knowledge: '商城知识',
               mixed: '综合咨询',
+              direct: '直接交流',
               clarify: '确认需求',
             }[String(data.intent)] || '导购'),
         )
       if (name === 'plan') {
         const names = data.tasks.map((t: { expert: string }) => experts[t.expert] || '导购')
-        progress.value.push(names.length ? '任务规划 · ' + names.join('、') : '正在确认需求')
+        if (names.length) progress.value.push('任务规划 · ' + names.join('、'))
       }
       if (name === 'expert') progress.value.push((experts[data.expert] || '导购') + '开始查询')
       if (name === 'tool_call') progress.value.push('调用 ' + data.name)

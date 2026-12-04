@@ -23,17 +23,24 @@ class Task(Input):
 
 
 class Plan(Input):
-    intent: Literal["recommend", "product", "coupon", "order", "knowledge", "mixed", "clarify"]
+    intent: Literal["recommend", "product", "coupon", "order", "knowledge", "mixed", "clarify", "direct"]
     tasks: list[Task] = Field(default_factory=list, max_length=3)
     question: str = Field(default="", max_length=240)
+    reply: str = Field(default="", max_length=900)
 
     @model_validator(mode="after")
     def validate_steps(self):
-        if self.intent == "clarify":
+        if self.intent == "direct":
+            if self.tasks or self.question or not self.reply:
+                raise ValueError("a direct turn needs only a reply")
+        elif self.intent == "clarify":
             if self.tasks or not self.question:
                 raise ValueError("a clarification needs one question and no tasks")
+            self.reply = ""
         elif not self.tasks:
             raise ValueError("a business request needs at least one expert")
+        else:
+            self.question = self.reply = ""
         for i, task in enumerate(self.tasks):
             if len(set(task.depends_on)) != len(task.depends_on) or any(j < 0 or j >= i for j in task.depends_on):
                 raise ValueError("dependencies must reference distinct earlier tasks")

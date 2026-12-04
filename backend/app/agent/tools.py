@@ -146,14 +146,14 @@ class StoreTools:
             if name == "search_products":
                 result = await catalog.search_products(db, args)
                 data = result.model_dump(mode="json")
-                return Outcome(result.status, data, {r["id"]: {"id": r["id"], "card": product_card(r)}
+                return Outcome(result.status, data, {r["id"]: {"id": r["id"], "card": product_card(r), "product": r}
                                                      for r in data["items"]})
             if name == "product_detail":
                 item = await catalog.get_product_detail(db, args.product_id, self.cache)
                 if item is None:
                     return Outcome("not_found")
                 row = item.model_dump(mode="json")
-                return Outcome("ok", row, {row["id"]: {"id": row["id"], "card": product_card(row)}})
+                return Outcome("ok", row, {row["id"]: {"id": row["id"], "card": product_card(row), "product": row}})
             if name == "coupons":
                 rows = [r.model_dump(mode="json") for r in await catalog.list_coupons(db, args)]
                 return Outcome("ok" if rows else "no_match", {"items": rows},

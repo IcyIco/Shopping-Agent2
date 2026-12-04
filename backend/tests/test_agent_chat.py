@@ -57,7 +57,7 @@ class ScenarioModel:
         if messages[-1]["role"] == "tool":
             if self.mode == "foreign" and "invalid" in messages[-1]["content"]:
                 return call("order_detail", {"order_id": "TB1002"})
-            return Decision(content="已取数")
+            return Decision(content="可以按已查到的预算结果继续比价")
         if self.mode == "foreign":
             return call("order_detail", {"order_id": "TB1002", "user_id": str(uuid4())})
         if self.mode == "own":
@@ -66,6 +66,7 @@ class ScenarioModel:
             return call("product_detail", {"product_id": "P101"})
         if "coupons" in names:
             prior = json.loads(messages[-1]["content"])["prior_results"]
+            assert any("继续比价" in r.get("note", "") for r in prior)
             amount = prior[0]["data"]["items"][0]["price"]
             assert amount == "129.00"
             return call("coupons", {"category": "耳机", "amount": amount})
@@ -79,8 +80,14 @@ class ScenarioModel:
         if self.mode == "own":
             await emit("未完成的前缀")
             raise ModelError("模型流断开")
-        answer = ("推荐 [P101]。" if self.mode == "mixed" else "第一款是 [P101]。")
-        second = "尺寸问题可先核对订单并联系模拟客服 [K019]。" if self.mode == "mixed" else ""
+        packet = json.loads(messages[-1]["content"])
+        assert any(r.get("status") == "expert_note" for r in packet["evidence"]) or self.mode == "foreign"
+        if self.mode == "foreign":
+            assert not packet["available_ids"]
+            answer = "您想核对一下自己订单里的编号吗？"
+        else:
+            answer = "{{P101.name}}。" if self.mode == "mixed" else "{{P101.stock}}。"
+        second = "{{K019.excerpt}}。" if self.mode == "mixed" else ""
         await emit(answer)
         if second:
             await emit(second)
@@ -186,7 +193,7 @@ def test_tcp_tokens_arrive_before_completion_and_disconnect_stops_model():
             stopped = asyncio.Event()
             async def stream_model(messages, emit, trace):
                 try:
-                    await emit("首个片段")
+                    await emit("首个片段，要先看看哪一类？")
                     await asyncio.Event().wait()
                 finally:
                     stopped.set()

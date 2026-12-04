@@ -49,13 +49,13 @@ class BrowserModel:
 
     async def stream(self, messages, emit, trace):
         data = json.loads(messages[-1]["content"])
-        await emit("**已核对**")
+        lead = "**已核对**，想先看哪一项？"
+        await emit(lead)
         await asyncio.sleep(1.4)
-        refs = " ".join("[" + key + "]" for key in data["available_ids"])
-        brands = (data.get("confirmed_memory") or {}).get("preferences", {}).get("brands", [])
-        rest = " " + "、".join(brands) + " " + refs
+        keys = [k for k in data["fact_lines"] if k.endswith((".name", ".quote", ".excerpt", ".sale"))]
+        rest = "\n".join("{{" + k + "}}" for k in keys)
         await emit(rest)
-        return "**已核对**" + rest
+        return lead + rest
 
 
 async def run():
